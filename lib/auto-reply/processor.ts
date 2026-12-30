@@ -8,16 +8,12 @@
 // double-replied or double-DMed.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import {
-  isInvalidTokenError,
-  isMetaRateLimitMessage,
-  parseGraphError,
-} from "@/lib/instagram/graph-api";
-import { createMetaRateLimiter } from "@/lib/instagram/rate-limit";
 import { getIgCredentials, getPageCredentials } from "@/lib/instagram/token-store";
 import { graphBaseForAuthFlow } from "@/lib/meta/graph";
-import { matchKeyword } from "./keyword-match";
+import { linkMessage, openFollowGate } from "./follow-gate";
 import { replyToComment, sendPrivateReply } from "./graph-calls";
+import { errorText, handleGraphFailure } from "./graph-failure";
+import { matchKeyword } from "./keyword-match";
 import type { CommentWebhookValue, ReelAutomation } from "./types";
 
 export type ProcessResult =
@@ -30,38 +26,10 @@ export type ProcessResult =
 
 const UNIQUE_VIOLATION = "23505";
 
-function errorText(err: unknown): string {
-  const message = err instanceof Error ? err.message : String(err);
-  // Prefer Meta's user-facing message; never persist the raw body (it can
-  // include internal request metadata).
-  return (parseGraphError(message) ?? message).slice(0, 500);
-}
-
 function pickTemplate(templates: string[]): string {
   const usable = templates.filter((t) => t.trim());
   if (usable.length === 0) return "Check your DMs 📩";
   return usable[Math.floor(Math.random() * usable.length)];
-}
-
-// Replies deliberately bypass the shared limiter's acquire(): a tripped circuit
-// (from reel syncing) silently dropping a time-sensitive DM is worse than the
-// negligible quota cost of low-volume comment replies. Throttle signals still
-// feed the circuit breaker so syncs back off.
-async function handleGraphFailure(
-  admin: SupabaseClient,
-  userId: string,
-  err: unknown
-): Promise<void> {
-  const message = err instanceof Error ? err.message : String(err);
-  if (isMetaRateLimitMessage(message)) {
-    await createMetaRateLimiter(admin, userId)
-      .recordThrottle()
-      .catch(() => {});
-  }
-  if (isInvalidTokenError(message)) {
-    // Existing Settings UI watches this flag and prompts a reconnect.
-    await admin.from("profiles").update({ ig_token_status: "invalid" }).eq("id", userId);
-  }
 }
 
 export async function processCommentChange(
@@ -148,14 +116,19 @@ export async function processCommentChange(
     update.public_reply_error = "Instagram not connected.";
   }
 
-  // Step 2 — private reply DM (page token).
+  // Step 2 — private reply DM (page token). With the follow gate on, this DM
+  // carries buttons instead of the link; follow-gate.ts delivers the link later.
   const page = await getPageCredentials(admin, profile.id).catch(() => null);
   if (page) {
     try {
-      const text = automation.dm_link
-        ? `${automation.dm_message}\n\n${automation.dm_link}`
-        : automation.dm_message;
-      await sendPrivateReply(page.pageId, value.id, text, page.pageToken);
+      if (automation.follow_gate) {
+        await openFollowGate(admin, page, automation, {
+          id: value.id,
+          commenterId: value.from?.id ?? null,
+        });
+      } else {
+        await sendPrivateReply(page.pageId, value.id, linkMessage(automation), page.pageToken);
+      }
       update.dm_status = "sent";
     } catch (err) {
       update.dm_status = "failed";

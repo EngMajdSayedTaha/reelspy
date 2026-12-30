@@ -27,7 +27,19 @@ export type MemoryDb = {
   nextQueueNumber: number;
 };
 
-export function memoryDb(seed: Record<string, Row[]> = {}): MemoryDb {
+type TableOptions = {
+  /** Column sets that must be unique; a clash fails the insert with 23505. */
+  unique?: string[][];
+  /** Column defaults the database would fill in on insert. */
+  defaults?: Row;
+};
+
+type DbError = { code: string; message: string };
+
+export function memoryDb(
+  seed: Record<string, Row[]> = {},
+  options: Record<string, TableOptions> = {}
+): MemoryDb {
   const tables: Record<string, Row[]> = {};
   for (const [name, rows] of Object.entries(seed)) tables[name] = rows.map((r) => ({ ...r }));
 
@@ -51,8 +63,10 @@ export function memoryDb(seed: Record<string, Row[]> = {}): MemoryDb {
 
     const matched = () => table(name).filter((r) => filters.every((f) => f(r)));
 
-    const apply = (): { data: Row[]; error: null } => {
-      if (!pending) return { data: matched(), error: null };
+    const apply = (): { data: Row[]; error: DbError | null } => {
+      // Copies, like rows off the wire: a caller holding a result must not see
+      // later writes through it.
+      if (!pending) return { data: matched().map((r) => ({ ...r })), error: null };
       const { kind, payload } = pending;
 
       if (kind === "insert" || kind === "upsert") {
@@ -74,8 +88,15 @@ export function memoryDb(seed: Record<string, Row[]> = {}): MemoryDb {
           id: payload.id ?? `row-${rows.length + 1}`,
           created_at: payload.created_at ?? now,
           updated_at: now,
+          ...options[name]?.defaults,
           ...payload,
         };
+        const clash = options[name]?.unique?.some((cols) =>
+          rows.some((r) => cols.every((c) => r[c] != null && r[c] === row[c]))
+        );
+        if (clash) {
+          return { data: [], error: { code: "23505", message: "duplicate key value" } };
+        }
         if (name === "waitlist_entries" && row.queue_number == null) {
           row.queue_number = db.nextQueueNumber++;
         }
@@ -96,11 +117,11 @@ export function memoryDb(seed: Record<string, Row[]> = {}): MemoryDb {
     };
 
     const terminal = () => {
-      const { data } = apply();
+      const { data, error } = apply();
       return {
         data: headOnly ? null : data,
         count: wantCount ? data.length : null,
-        error: null,
+        error,
       };
     };
 
@@ -120,7 +141,11 @@ export function memoryDb(seed: Record<string, Row[]> = {}): MemoryDb {
         return chain;
       },
       lt: (col: string, val: unknown) => {
-        filters.push((r) => Number(r[col]) < Number(val));
+        // Numeric when both sides are numbers, otherwise as text (ISO dates).
+        filters.push((r) => {
+          const [a, b] = [Number(r[col]), Number(val)];
+          return Number.isNaN(a) || Number.isNaN(b) ? String(r[col]) < String(val) : a < b;
+        });
         return chain;
       },
       gte: (col: string, val: unknown) => {

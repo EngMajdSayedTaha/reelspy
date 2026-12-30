@@ -38,6 +38,7 @@ export function AutomationCard({
   const [templates, setTemplates] = useState(automation.public_reply_templates.join("\n"));
   const [dmMessage, setDmMessage] = useState(automation.dm_message);
   const [dmLink, setDmLink] = useState(automation.dm_link ?? "");
+  const [followGate, setFollowGate] = useState(automation.follow_gate ?? false);
   const [isPending, startTransition] = useTransition();
 
   const caption = (automation.media_caption ?? "").replace(/\s+/g, " ").trim();
@@ -85,6 +86,7 @@ export function AutomationCard({
     data.set("public_reply_templates", templates);
     data.set("dm_message", dmMessage);
     data.set("dm_link", dmLink);
+    data.set("follow_gate", followGate ? "true" : "false");
     startTransition(async () => {
       try {
         const result = await updateAction({}, data);
@@ -194,6 +196,15 @@ export function AutomationCard({
               disabled={isPending}
             />
           </div>
+          <Label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={followGate}
+              onChange={(e) => setFollowGate(e.target.checked)}
+              disabled={isPending}
+            />
+            {dict.followGateLabel}
+          </Label>
           <div className="flex items-center gap-2">
             <Button type="button" size="sm" className="flex-1" onClick={handleSave} disabled={isPending}>
               {isPending ? common.saving : common.save}
@@ -223,6 +234,11 @@ export function AutomationCard({
                 </Badge>
               ))
             )}
+            {automation.follow_gate ? (
+              <Badge variant="outline" className="border-primary/40 bg-primary/10 text-primary">
+                {dict.followGateBadge}
+              </Badge>
+            ) : null}
           </div>
 
           <p className="line-clamp-2 break-words text-xs text-subtle">

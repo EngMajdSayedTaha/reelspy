@@ -11,6 +11,12 @@ import {
 } from "@/lib/instagram/graph-api";
 import { createMetaRateLimiter } from "@/lib/instagram/rate-limit";
 import { getPageCredentials } from "@/lib/instagram/token-store";
+import {
+  FOLLOW_GATE_EVENT_KEYWORD,
+  isTypedLinkRequest,
+  processTypedLinkRequest,
+  type FollowGateResult,
+} from "./follow-gate";
 import { matchKeyword } from "./keyword-match";
 import { getIgUsernameById, sendDirectMessage } from "./graph-calls";
 import type { DmAutomation, MessagingWebhookEvent } from "./types";
@@ -40,7 +46,7 @@ export async function processDirectMessage(
   admin: SupabaseClient,
   igAccountId: string,
   event: MessagingWebhookEvent
-): Promise<DmProcessResult> {
+): Promise<DmProcessResult | FollowGateResult> {
   const message = event.message;
   const senderId = event.sender?.id;
   if (!message?.mid || !senderId) return "skipped_invalid";
@@ -64,6 +70,18 @@ export async function processDirectMessage(
 
   if (profileError) throw new Error(profileError.message);
   if (!profile) return "skipped_no_automation";
+
+  // Typed equivalent of the follow gate's button. Only claims the message when
+  // this sender actually has a gated flow.
+  if (isTypedLinkRequest(text)) {
+    const gated = await processTypedLinkRequest(admin, profile.id, {
+      senderId,
+      eventId: message.mid,
+      text,
+      timestamp: event.timestamp,
+    });
+    if (gated) return gated;
+  }
 
   const { data: automations, error: automationError } = await admin
     .from("dm_automations")
@@ -94,6 +112,8 @@ export async function processDirectMessage(
       .eq("user_id", profile.id)
       .eq("sender_id", senderId)
       .eq("reply_status", "sent")
+      // Follow-gate replies share this table but aren't 'any'-mode answers.
+      .neq("matched_keyword", FOLLOW_GATE_EVENT_KEYWORD)
       .gte("created_at", since)
       .limit(1);
     if (recent && recent.length > 0) return "skipped_cooldown";

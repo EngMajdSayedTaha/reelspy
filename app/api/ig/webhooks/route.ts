@@ -3,14 +3,15 @@ import { NextResponse, after } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { processCommentChange } from "@/lib/auto-reply/processor";
 import { processDirectMessage } from "@/lib/auto-reply/dm-processor";
+import { processPostback } from "@/lib/auto-reply/follow-gate";
 import type {
   CommentWebhookValue,
   InstagramWebhookPayload,
   MessagingWebhookEvent,
 } from "@/lib/auto-reply/types";
 
-// Meta webhook endpoint for the Auto-Reply module (Instagram `comments` and
-// `messages` fields).
+// Meta webhook endpoint for the Auto-Reply module (Instagram `comments`,
+// `messages` and `messaging_postbacks` fields).
 //
 // GET  → one-time subscription verification handshake (App Dashboard setup).
 // POST → comment notifications. Meta expects a fast 200 and retries on
@@ -72,6 +73,7 @@ export async function POST(request: Request) {
   // comment changes and/or messaging (DM) events.
   const changes: Array<{ igAccountId: string; value: CommentWebhookValue }> = [];
   const messages: Array<{ igAccountId: string; event: MessagingWebhookEvent }> = [];
+  const postbacks: Array<{ igAccountId: string; event: MessagingWebhookEvent }> = [];
   for (const entry of payload.entry ?? []) {
     if (!entry.id) continue;
     for (const change of entry.changes ?? []) {
@@ -82,6 +84,8 @@ export async function POST(request: Request) {
     for (const event of entry.messaging ?? []) {
       if (event.message?.mid) {
         messages.push({ igAccountId: entry.id, event });
+      } else if (event.postback?.payload) {
+        postbacks.push({ igAccountId: entry.id, event });
       }
     }
   }
@@ -106,10 +110,11 @@ export async function POST(request: Request) {
       ),
       processableComments: changes.length,
       processableMessages: messages.length,
+      processablePostbacks: postbacks.length,
     })
   );
 
-  if (changes.length > 0 || messages.length > 0) {
+  if (changes.length > 0 || messages.length > 0 || postbacks.length > 0) {
     after(async () => {
       const admin = createAdminClient();
       for (const change of changes) {
@@ -127,6 +132,14 @@ export async function POST(request: Request) {
           console.log("[ig-webhook] dm processed", result);
         } catch (error) {
           console.error("Auto-reply: DM processing failed", error);
+        }
+      }
+      for (const postback of postbacks) {
+        try {
+          const result = await processPostback(admin, postback.igAccountId, postback.event);
+          console.log("[ig-webhook] postback processed", result);
+        } catch (error) {
+          console.error("Auto-reply: postback processing failed", error);
         }
       }
     });

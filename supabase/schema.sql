@@ -448,6 +448,7 @@ create table reel_automations (
   public_reply_templates text[] not null default '{"Check your DMs 📩"}'::text[],
   dm_message text not null,
   dm_link text,
+  follow_gate boolean not null default false,  -- link only after the person follows
   is_active boolean not null default true,
   created_at timestamptz default now(),
   updated_at timestamptz default now(),
@@ -521,6 +522,29 @@ create index dm_automation_events_sender_idx
   on dm_automation_events (user_id, sender_id, created_at desc);
 create index dm_automation_events_user_created_idx
   on dm_automation_events (user_id, created_at desc);
+
+-- ── Follow gate (reel_automations.follow_gate) — per-person flow state ───────
+-- status doubles as the link-delivery lock (conditional UPDATE, winner sends).
+create table follow_gate_flows (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references profiles(id) on delete cascade,
+  automation_id uuid not null references reel_automations(id) on delete cascade,
+  sender_id text not null,                -- Instagram-scoped id
+  comment_id text,
+  status text not null default 'awaiting_follow'
+    check (status in ('awaiting_follow', 'sending_link', 'link_sent')),
+  attempts integer not null default 0,
+  last_attempt_at timestamptz,
+  link_sent_at timestamptz,
+  created_at timestamptz default now(),
+  updated_at timestamptz default now(),
+  unique (automation_id, sender_id)
+);
+alter table follow_gate_flows enable row level security;
+create policy "Users can read own follow gate flows"
+  on follow_gate_flows for select using (auth.uid() = user_id);
+create index follow_gate_flows_sender_idx
+  on follow_gate_flows (user_id, sender_id, updated_at desc);
 
 -- ╔══════════════════════════════════════════════════════════════════════════╗
 -- ║ Publishing — cross-post one upload to IG/FB/TikTok/YouTube.                ║

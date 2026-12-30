@@ -44,6 +44,7 @@ type ParsedAutomation = {
   public_reply_templates: string[];
   dm_message: string;
   dm_link: string | null;
+  follow_gate: boolean;
 };
 
 // Shared validation for create + update. Returns the row fields or an error.
@@ -120,7 +121,9 @@ async function parseAutomationFields(
     }
   }
 
-  return { keywords, match_mode, public_reply_templates, dm_message, dm_link };
+  const follow_gate = formData.get("follow_gate") === "true";
+
+  return { keywords, match_mode, public_reply_templates, dm_message, dm_link, follow_gate };
 }
 
 export async function createAutomation(

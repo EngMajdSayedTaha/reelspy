@@ -63,6 +63,7 @@ export function AutomationForm({ action, automatedMediaIds }: AutomationFormProp
   const [templates, setTemplates] = useState("Check your DMs 📩");
   const [dmMessage, setDmMessage] = useState("");
   const [dmLink, setDmLink] = useState("");
+  const [followGate, setFollowGate] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const dmMessageRef = useRef<HTMLTextAreaElement>(null);
@@ -132,6 +133,7 @@ export function AutomationForm({ action, automatedMediaIds }: AutomationFormProp
     data.set("public_reply_templates", templates);
     data.set("dm_message", dmMessage);
     data.set("dm_link", dmLink);
+    data.set("follow_gate", followGate ? "true" : "false");
 
     startTransition(async () => {
       try {
@@ -145,6 +147,7 @@ export function AutomationForm({ action, automatedMediaIds }: AutomationFormProp
         setKeywords("");
         setDmMessage("");
         setDmLink("");
+        setFollowGate(false);
         toast.success(dict.form.createSuccess);
       } catch {
         const message = dict.form.createError;
@@ -304,6 +307,19 @@ export function AutomationForm({ action, automatedMediaIds }: AutomationFormProp
               onChange={(e) => setDmLink(e.target.value)}
               disabled={isPending}
             />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={followGate}
+                onChange={(e) => setFollowGate(e.target.checked)}
+                disabled={isPending}
+              />
+              {dict.form.followGateLabel}
+            </Label>
+            <p className="text-xs text-subtle">{dict.form.followGateHint}</p>
           </div>
         </div>
       </div>

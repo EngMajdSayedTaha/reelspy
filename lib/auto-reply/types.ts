@@ -14,6 +14,8 @@ export type ReelAutomation = {
   public_reply_templates: string[];
   dm_message: string;
   dm_link: string | null;
+  /** When true, the link is only delivered once the person follows the account. */
+  follow_gate: boolean;
   is_active: boolean;
   created_at: string;
   updated_at: string;
@@ -90,6 +92,25 @@ export type DmAutomationEvent = {
   processed_at: string | null;
 };
 
+// ── Follow gate ───────────────────────────────────────────────────────────────
+
+export type FollowGateStatus = "awaiting_follow" | "sending_link" | "link_sent";
+
+// One row per person per automation. `status` doubles as the delivery lock.
+export type FollowGateFlow = {
+  id: string;
+  user_id: string;
+  automation_id: string;
+  sender_id: string;
+  comment_id: string | null;
+  status: FollowGateStatus;
+  attempts: number;
+  last_attempt_at: string | null;
+  link_sent_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
 // Subset of Meta's Instagram Messaging webhook event used by the DM processor.
 // https://developers.facebook.com/docs/messenger-platform/instagram → webhooks
 export type MessagingWebhookEvent = {
@@ -105,6 +126,8 @@ export type MessagingWebhookEvent = {
     reply_to?: { story?: { id?: string; url?: string }; mid?: string };
     attachments?: Array<{ type?: string }>;
   };
+  /** A tap on a postback button (`messaging_postbacks` field). */
+  postback?: { mid?: string; title?: string; payload?: string };
 };
 
 // ── YouTube comment automations ───────────────────────────────────────────────
