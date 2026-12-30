@@ -112,7 +112,9 @@ function StepFields({ step, files, customFields, onChange, onUploaded }: StepPan
         onChange({ ...step, data: { ...step.data, ...data } });
       return (
         <>
-          <LongTextField label={f.text} hint={hint} value={step.data.text} onChange={(text) => patch({ text })} />
+          <LongTextField label={f.openText} hint={f.openHint} rows={3} value={step.data.openText} onChange={(openText) => patch({ openText })} />
+          <TextField label={f.openTitle} maxLength={MAX_BUTTON_TITLE} value={step.data.openTitle} onChange={(openTitle) => patch({ openTitle })} />
+          <LongTextField label={f.gateText} hint={hint} value={step.data.text} onChange={(text) => patch({ text })} />
           <TextField label={f.profileUrl} ltr value={step.data.profileUrl} placeholder="https://www.instagram.com/…" onChange={(profileUrl) => patch({ profileUrl: profileUrl.trim() })} />
           <TextField label={f.followTitle} maxLength={MAX_BUTTON_TITLE} value={step.data.followTitle} onChange={(followTitle) => patch({ followTitle })} />
           <TextField label={f.checkTitle} maxLength={MAX_BUTTON_TITLE} value={step.data.checkTitle} onChange={(checkTitle) => patch({ checkTitle })} />
@@ -139,15 +141,19 @@ function StepFields({ step, files, customFields, onChange, onUploaded }: StepPan
           ) : (
             <LongTextField label={f.invalidText} rows={2} value={step.data.invalidText} onChange={(invalidText) => patch({ invalidText })} />
           )}
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              className="size-4 accent-accent-brand"
-              checked={step.data.skipIfKnown}
-              onChange={(e) => patch({ skipIfKnown: e.target.checked })}
-            />
-            {f.skipIfKnown}
-          </label>
+          <ChoiceField
+            label={f.ifKnown}
+            value={step.data.ifKnown}
+            options={(["confirm", "skip", "ask"] as const).map((value) => ({ value, label: f.ifKnownOptions[value] }))}
+            onChange={(ifKnown) => patch({ ifKnown })}
+          />
+          {step.data.ifKnown === "confirm" ? (
+            <>
+              <LongTextField label={f.confirmText} hint={f.confirmHint} rows={2} value={step.data.confirmText} onChange={(confirmText) => patch({ confirmText })} />
+              <TextField label={f.confirmTitle} maxLength={MAX_BUTTON_TITLE} value={step.data.confirmTitle} onChange={(confirmTitle) => patch({ confirmTitle })} />
+              <TextField label={f.changeTitle} maxLength={MAX_BUTTON_TITLE} value={step.data.changeTitle} onChange={(changeTitle) => patch({ changeTitle })} />
+            </>
+          ) : null}
         </>
       );
     }

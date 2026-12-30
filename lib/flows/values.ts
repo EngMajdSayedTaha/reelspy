@@ -5,15 +5,20 @@ import type { FlowContact } from "./types";
 
 type ContactValues = Pick<FlowContact, "username" | "name" | "email" | "phone" | "fields">;
 
-/** Replaces {{name}}, {{username}}, {{email}}, {{phone}}, {{comment}} and custom fields. */
+/**
+ * Replaces {{name}}, {{username}}, {{email}}, {{phone}}, {{comment}} and custom
+ * fields, plus {{answer}} where a step confirms an answer it already has.
+ */
 export function personalise(
   template: string,
   contact: ContactValues | null,
-  triggerText: string | null
+  triggerText: string | null,
+  answer?: string
 ): string {
   return template.replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (_, raw: string) => {
     const key = raw.toLowerCase();
     if (key === "comment") return triggerText ?? "";
+    if (key === "answer" && answer !== undefined) return answer;
     if (!contact) return "";
     if (key === "name") return contact.name ?? contact.username ?? "";
     if (key === "username" || key === "email" || key === "phone") return contact[key] ?? "";

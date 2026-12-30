@@ -96,6 +96,8 @@ function nodeProblems(node: FlowNode, files: ReadonlyMap<string, number>): Issue
       break;
     }
     case "follow_gate":
+      buttonText(node.data.openText);
+      title(node.data.openTitle);
       buttonText(node.data.text);
       buttonText(node.data.notFollowingText);
       text(node.data.checkFailedText);
@@ -107,6 +109,11 @@ function nodeProblems(node: FlowNode, files: ReadonlyMap<string, number>): Issue
       text(node.data.question);
       if (node.data.field !== "custom") text(node.data.invalidText);
       if (node.data.field === "custom" && !node.data.fieldKey.trim()) problems.push("fieldKey");
+      if (node.data.ifKnown === "confirm") {
+        buttonText(node.data.confirmText);
+        title(node.data.confirmTitle);
+        title(node.data.changeTitle);
+      }
       break;
     case "send_file":
       if (!node.data.fileId || !files.has(node.data.fileId)) problems.push("fileMissing");

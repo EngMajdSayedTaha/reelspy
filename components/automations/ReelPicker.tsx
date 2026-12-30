@@ -172,7 +172,8 @@ export function ReelPicker({
                 ))
               : null}
           </div>
-          <p className="truncate text-xs text-muted-foreground">
+          {/* Captions can be long; our own hints are read in full. */}
+          <p className={`text-xs text-muted-foreground ${value ? "truncate" : ""}`}>
             <bdi>{value ? caption(value) : any?.selected ? dict.anyReelHint : dict.pickReel}</bdi>
           </p>
           {answering.length > 0 ? (

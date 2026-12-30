@@ -64,6 +64,23 @@ describe("templates", () => {
   });
 });
 
+describe("flows saved before the follow and confirm messages", () => {
+  it("still open, and keep skipping an answer they already have", () => {
+    const flow = buildTemplate("email_file", getDictionary("en").flows.defaults, PROFILE);
+    const old = JSON.parse(JSON.stringify(flow));
+    for (const node of old.nodes) {
+      for (const key of ["openText", "openTitle", "ifKnown", "confirmText", "confirmTitle", "changeTitle"]) {
+        delete node.data[key];
+      }
+      if (node.type === "ask") node.data.skipIfKnown = true;
+    }
+    const parsed = definitionSchema.parse(old);
+    const ask = parsed.nodes.find((n) => n.type === "ask");
+    expect(ask?.type === "ask" && ask.data.ifKnown).toBe("skip");
+    expect(parsed.nodes).toHaveLength(flow.nodes.length);
+  });
+});
+
 describe("validateFlow", () => {
   const t = getDictionary("en").flows.defaults;
   const at = { x: 0, y: 0 };

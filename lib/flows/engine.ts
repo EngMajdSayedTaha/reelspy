@@ -81,7 +81,14 @@ const WAITING: FlowRunStatus[] = ["waiting_tap", "waiting_input", "waiting_conta
 const FOLLOWED_WORDS = ["تابعت", "تابعتك", "تم", "done", "followed", "i followed"];
 
 const PAYLOAD_PREFIX = "flow";
+/** The follow step's buttons: "send it" before we know, "I followed" after. */
+const FOLLOW_OPEN = "open";
 export const FOLLOW_CHECK = "check";
+/** The question step's buttons, when it already has the answer. */
+const ANSWER_KEEP = "keep";
+const ANSWER_CHANGE = "change";
+const YES_WORDS = ["نعم", "اي", "إي", "ايه", "أيوا", "ايوا", "تمام", "ماشي", "ok", "okay", "yes", "yep"];
+const NO_WORDS = ["لا", "لأ", "no"];
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -351,8 +358,36 @@ function sendGate(
   ]);
 }
 
-const say = (s: Session, template: string) =>
-  personalise(template, s.contact, s.run.trigger_text);
+/** First contact, before Meta tells us whether they follow. Doesn't mention it. */
+function sendGateOpener(
+  s: Session,
+  to: MessageRecipient,
+  node: NodeOf<"follow_gate">
+): Promise<void> {
+  return sendWithButtons(s, to, say(s, node.data.openText).slice(0, MAX_BUTTON_TEXT), [
+    {
+      type: "postback",
+      payload: payload(s.run, node.id, FOLLOW_OPEN),
+      title: node.data.openTitle.trim(),
+    },
+  ]);
+}
+
+function sendConfirmation(
+  s: Session,
+  to: MessageRecipient,
+  node: NodeOf<"ask">,
+  known: string
+): Promise<void> {
+  const { confirmText, confirmTitle, changeTitle } = node.data;
+  return sendWithButtons(s, to, say(s, confirmText, known).slice(0, MAX_BUTTON_TEXT), [
+    { type: "postback", payload: payload(s.run, node.id, ANSWER_KEEP), title: confirmTitle.trim() },
+    { type: "postback", payload: payload(s.run, node.id, ANSWER_CHANGE), title: changeTitle.trim() },
+  ]);
+}
+
+const say = (s: Session, template: string, answer?: string) =>
+  personalise(template, s.contact, s.run.trigger_text, answer);
 
 async function loadFiles(s: Session, ids: string[]): Promise<FlowFile[]> {
   if (ids.length === 0) return [];
@@ -395,23 +430,31 @@ async function runStep(s: Session, node: FlowNode): Promise<Step> {
     }
 
     case "follow_gate": {
-      // Someone who already follows shouldn't be asked to. Meta only tells us
-      // about people who have written to the account; otherwise just ask.
-      if (await isFollowing(s).catch(() => false)) {
-        return { kind: "go", exit: "next", detail: "Already following." };
-      }
+      // Someone who already follows is never asked to. Until Meta tells us, the
+      // opener only offers a button, and that tap is what lets us check.
+      const follows = await followState(s);
+      if (follows) return { kind: "go", exit: "next", detail: "Already following." };
       const to = recipient(s);
       if (!to) return HELD;
+      if (follows === null && node.data.openText.trim()) {
+        await sendGateOpener(s, to, node);
+        return { kind: "park", status: "waiting_tap", detail: "Checking the follow after they tap." };
+      }
       await sendGate(s, to, node, node.data.text);
       return { kind: "park", status: "waiting_tap" };
     }
 
     case "ask": {
-      if (node.data.skipIfKnown && knownAnswer(s.contact, node)) {
+      const known = knownAnswer(s.contact, node);
+      if (known && node.data.ifKnown === "skip") {
         return { kind: "go", exit: "next", detail: "Already known." };
       }
       const to = recipient(s);
       if (!to) return HELD;
+      if (known && node.data.ifKnown === "confirm") {
+        await sendConfirmation(s, to, node, known);
+        return { kind: "park", status: "waiting_input", detail: "Asked to confirm the saved answer." };
+      }
       await sendText(s, to, say(s, node.data.question));
       return { kind: "park", status: "waiting_input" };
     }
@@ -470,17 +513,28 @@ function knownAnswer(contact: FlowContact | null, node: NodeOf<"ask">): string |
   return (field === "custom" ? contact.fields[fieldKey.trim()] : contact[field]) || null;
 }
 
-async function isFollowing(s: Session): Promise<boolean> {
-  if (!s.contact?.last_inbound_at) return false;
-  const { follows } = await getFollowStatus(s.contact.sender_id, s.page.pageToken);
-  return follows;
+/**
+ * null: Meta hasn't said. It only answers for people who have messaged the
+ * account, which may have been before we kept track, so asking is always worth
+ * it; but without a message we know of, only a yes is trusted.
+ */
+async function followState(s: Session): Promise<boolean | null> {
+  if (!s.contact) return null;
+  try {
+    const { follows } = await getFollowStatus(s.contact.sender_id, s.page.pageToken);
+    return follows || (s.contact.last_inbound_at ? false : null);
+  } catch {
+    return null;
+  }
 }
 
 async function testCondition(s: Session, node: NodeOf<"condition">): Promise<boolean> {
   const { test, tag, fieldKey, value } = node.data;
   switch (test) {
-    case "follows":
-      return isFollowing(s);
+    case "follows": {
+      if (!s.contact?.last_inbound_at) return (await followState(s)) === true;
+      return (await getFollowStatus(s.contact.sender_id, s.page.pageToken)).follows;
+    }
     case "has_email":
       return Boolean(s.contact?.email);
     case "has_phone":
@@ -804,7 +858,8 @@ async function tapButton(
   if (!flow?.is_active) return { status: "ignored" };
   const node = parseDefinition(flow.definition).nodes.find((n) => n.id === nodeId);
   const known =
-    (node?.type === "follow_gate" && buttonId === FOLLOW_CHECK) ||
+    (node?.type === "follow_gate" && [FOLLOW_OPEN, FOLLOW_CHECK].includes(buttonId)) ||
+    (node?.type === "ask" && [ANSWER_KEEP, ANSWER_CHANGE].includes(buttonId)) ||
     (node?.type === "message" && replyButtons(node).some((b) => b.id === buttonId));
   if (!node || !known) return { status: "ignored" };
 
@@ -836,13 +891,30 @@ async function tapButton(
   if ("error" in session) return { status: "failed", error: session.error };
   return guarded(session, async () => {
     await fillProfile(session);
-    return node.type === "follow_gate"
-      ? checkFollow(session, node)
-      : advance(session, node.out[buttonId]);
+    if (node.type === "follow_gate") return checkFollow(session, node, buttonId === FOLLOW_OPEN);
+    if (node.type === "ask") return confirmAnswer(session, node, buttonId === ANSWER_KEEP);
+    return advance(session, node.out[buttonId]);
   });
 }
 
-async function checkFollow(s: Session, node: NodeOf<"follow_gate">): Promise<FlowResult> {
+async function confirmAnswer(s: Session, node: NodeOf<"ask">, keep: boolean): Promise<FlowResult> {
+  const known = knownAnswer(s.contact, node);
+  if (keep && known) {
+    await log(s, node, "ok", known);
+    return advance(s, node.out.next);
+  }
+  const to = recipient(s);
+  if (to) await sendText(s, to, say(s, node.data.question));
+  await log(s, node, "waiting", "Wants to give another answer.");
+  await saveRun(s, { status: "waiting_input", node_id: node.id, attempts: 0 });
+  return { status: "waiting_input" };
+}
+
+async function checkFollow(
+  s: Session,
+  node: NodeOf<"follow_gate">,
+  firstAsk: boolean
+): Promise<FlowResult> {
   const stay = async (detail: string, status: "waiting" | "failed"): Promise<FlowResult> => {
     await log(s, node, status, detail);
     await saveRun(s, { status: "waiting_tap", node_id: node.id, attempts: s.run.attempts + 1 });
@@ -863,7 +935,8 @@ async function checkFollow(s: Session, node: NodeOf<"follow_gate">): Promise<Flo
     await log(s, node, "ok", "Following.");
     return advance(s, node.out.next);
   }
-  if (to) await sendGate(s, to, node, node.data.notFollowingText);
+  // After the opener this is the first they hear of following.
+  if (to) await sendGate(s, to, node, firstAsk ? node.data.text : node.data.notFollowingText);
   return stay("Not following yet.", "waiting");
 }
 
@@ -986,6 +1059,11 @@ export async function continueFromMessage(
       if (age > WINDOW_MS && (node.data.field === "custom" || !readAnswer(node.data.field, text))) {
         continue;
       }
+      const button = typedConfirmation(run, node, contact, text);
+      if (button) {
+        if (!(await claimEvent(admin, userId, event.eventId))) return { status: "duplicate" };
+        return tapButton(admin, run, contact, node.id, button);
+      }
     } else if (age > HELD_STEP_MAX_AGE_MS) {
       continue;
     }
@@ -1041,11 +1119,31 @@ export async function startFromMessage(
 function typedButton(node: FlowNode, text: string): string | null {
   if (!text) return null;
   if (node.type === "follow_gate") {
+    if (matchKeyword(text, [node.data.openTitle])) return FOLLOW_OPEN;
     const words = [node.data.checkTitle, ...FOLLOWED_WORDS];
     return matchKeyword(text, words) ? FOLLOW_CHECK : null;
   }
   if (node.type !== "message") return null;
   return replyButtons(node).find((b) => matchKeyword(text, [b.title], "exact"))?.id ?? null;
+}
+
+/** "Yes" or "another one", typed in answer to a saved answer. null: neither. */
+function typedConfirmation(
+  run: FlowRun,
+  node: NodeOf<"ask">,
+  contact: FlowContact,
+  text: string
+): string | null {
+  if (node.data.ifKnown !== "confirm" || !knownAnswer(contact, node)) return null;
+  // They asked for the question, so whatever comes next is the answer to it.
+  if (run.last_tap === `${node.id}:${ANSWER_CHANGE}`) return null;
+  // Nobody types a button's ✅ or its comma.
+  const plain = (value: string) => value.replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
+  const said = plain(text);
+  const is = (title: string, words: string[]) =>
+    matchKeyword(said, [plain(title), ...words], "exact") !== null;
+  if (is(node.data.confirmTitle, YES_WORDS)) return ANSWER_KEEP;
+  return is(node.data.changeTitle, NO_WORDS) ? ANSWER_CHANGE : null;
 }
 
 /** Specific keywords beat "any message", whichever flow is older. */

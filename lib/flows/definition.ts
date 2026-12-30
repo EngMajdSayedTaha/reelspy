@@ -57,6 +57,9 @@ const nodeSchema = z.discriminatedUnion("type", [
     data: z.object({
       text: longText,
       profileUrl: url,
+      /** Sent while Meta won't say yet whether they follow; never asks them to. */
+      openText: longText.default(""),
+      openTitle: shortText.default(""),
       followTitle: shortText,
       checkTitle: shortText,
       notFollowingText: longText,
@@ -71,7 +74,11 @@ const nodeSchema = z.discriminatedUnion("type", [
       field: z.enum(["email", "phone", "name", "custom"]),
       fieldKey: shortText,
       invalidText: longText,
-      skipIfKnown: z.boolean(),
+      /** What to do when an earlier flow already collected this answer. */
+      ifKnown: z.enum(["confirm", "skip", "ask"]).default("skip"),
+      confirmText: longText.default(""),
+      confirmTitle: shortText.default(""),
+      changeTitle: shortText.default(""),
     }),
   }),
   z.object({

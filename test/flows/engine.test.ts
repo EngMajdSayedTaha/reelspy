@@ -53,6 +53,8 @@ const gate = (next: string): FlowNode => ({
   type: "follow_gate",
   out: { next },
   data: {
+    openText: "it's ready",
+    openTitle: "ابعتلي",
     text: "follow first",
     profileUrl: "https://www.instagram.com/me",
     followTitle: "Follow",
@@ -61,12 +63,18 @@ const gate = (next: string): FlowNode => ({
     checkFailedText: "could not check",
   },
 });
+const confirm = {
+  ifKnown: "confirm" as const,
+  confirmText: "send to {{answer}}?",
+  confirmTitle: "نعم، ابعت ✅",
+  changeTitle: "another",
+};
 const askEmail = (next: string, invalid?: string): FlowNode => ({
   ...at,
   id: "ask",
   type: "ask",
   out: { next, ...(invalid ? { invalid } : {}) },
-  data: { question: "email?", field: "email", fieldKey: "", invalidText: "try again", skipIfKnown: true },
+  data: { question: "email?", field: "email", fieldKey: "", invalidText: "try again", ...confirm },
 });
 const sendEmailStep = (out: Record<string, string>): FlowNode => ({
   ...at,
@@ -220,8 +228,9 @@ describe("comment → follow → email → file by email", () => {
     expect(run().status).toBe("waiting_tap");
     expect(db.tables.automation_events[0]).toMatchObject({ flow_id: "flow-1", dm_status: "sent" });
 
+    await tap("gate", "open");
     await tap("gate", "check");
-    expect(texts()).toEqual(["follow first", "not yet"]);
+    expect(texts()).toEqual(["it's ready", "follow first", "not yet"]);
     expect(run().status).toBe("waiting_tap");
 
     graph.follows = true;
@@ -293,6 +302,112 @@ describe("comment → follow → email → file by email", () => {
     await dm("a@b.co");
     expect(email).not.toHaveBeenCalled();
     expect(run().status).toBe("failed");
+  });
+});
+
+describe("someone who already follows", () => {
+  const nodes = () => [gate("x"), message("x", LINK)];
+
+  it("is never asked to follow", async () => {
+    world(nodes());
+    graph.onFollowCheck = () => graphError(400, 230, "User consent is required");
+    await comment();
+    expect(JSON.stringify(graph.messages)).not.toContain("instagram.com/me");
+    expect(texts()).toEqual(["it's ready"]);
+
+    graph.onFollowCheck = undefined;
+    graph.follows = true;
+    await tap("gate", "open");
+    expect(texts()).toEqual(["it's ready", LINK]);
+    expect(run().status).toBe("completed");
+  });
+
+  it("goes straight through when Meta already tells us", async () => {
+    world(nodes());
+    graph.follows = true;
+    await comment();
+    expect(texts()).toEqual([LINK]);
+  });
+
+  it("can type the first button instead of tapping it", async () => {
+    world(nodes());
+    await comment();
+    graph.follows = true;
+    await dm("ابعتلي لو سمحت");
+    expect(texts()).toEqual(["it's ready", LINK]);
+  });
+
+  it("asks a known non-follower right away", async () => {
+    world(nodes());
+    await comment();
+    await tap("gate", "open");
+    await comment();
+    expect(texts()).toEqual(["it's ready", "follow first", "follow first"]);
+  });
+});
+
+describe("an email we already have", () => {
+  const nodes = () => [askEmail("gate"), gate("email"), sendEmailStep({ next: "done" }), message("done", "sent")];
+  const known = async () => {
+    world(nodes());
+    graph.messages.length = 0;
+    graph.follows = true;
+    await comment();
+    await dm("a@b.co");
+    expect(texts()).toEqual(["email?", "sent"]);
+    graph.messages.length = 0;
+    email.mockClear();
+    await comment();
+    expect(texts()).toEqual(["send to a@b.co?"]);
+    expect(email).not.toHaveBeenCalled();
+  };
+
+  it("is confirmed with one tap", async () => {
+    await known();
+    await tap("ask", "keep");
+    expect(email.mock.calls.map(([m]) => m.to)).toEqual(["a@b.co"]);
+    expect(texts()).toEqual(["send to a@b.co?", "sent"]);
+    expect(await tap("ask", "keep")).toEqual({ status: "duplicate" });
+    expect(email).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["نعم", "نعم ابعت"])("is confirmed by typing «%s»", async (text) => {
+    await known();
+    await dm(text);
+    expect(email.mock.calls.map(([m]) => m.to)).toEqual(["a@b.co"]);
+  });
+
+  it("can be changed, with the button or by typing the new one", async () => {
+    await known();
+    await tap("ask", "change");
+    expect(texts().at(-1)).toBe("email?");
+    await dm("new@b.co");
+    expect(email.mock.calls.map(([m]) => m.to)).toEqual(["new@b.co"]);
+
+    await known();
+    await dm("other@b.co");
+    expect(email.mock.calls.map(([m]) => m.to)).toEqual(["other@b.co"]);
+    expect(contact().email).toBe("other@b.co");
+  });
+
+  it("still asks a non-follower to follow before sending", async () => {
+    await known();
+    graph.follows = false;
+    await tap("ask", "keep");
+    expect(texts().at(-1)).toBe("follow first");
+    expect(email).not.toHaveBeenCalled();
+  });
+
+  it("is used without a word, or asked again, when the step says so", async () => {
+    for (const [ifKnown, first] of [["skip", "sent"], ["ask", "email?"]] as const) {
+      await known();
+      const { definition } = db.tables.flows[0] as { definition: { nodes: FlowNode[] } };
+      const ask = definition.nodes[0];
+      if (ask.type === "ask") ask.data.ifKnown = ifKnown;
+      graph.messages.length = 0;
+      await comment();
+      expect(texts()).toEqual([first]);
+    }
   });
 });
 
