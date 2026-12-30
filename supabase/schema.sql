@@ -27,6 +27,9 @@ create table profiles (
   fb_page_id text,
   fb_page_name text,
   fb_page_access_token text,            -- SERVER ONLY (revoked from browser roles)
+  -- Which Meta OAuth flow produced ig_access_token (picks the Graph host).
+  ig_auth_flow text not null default 'facebook_login'
+    check (ig_auth_flow in ('facebook_login', 'instagram_login')),
   webhook_subscribed_at timestamptz,
   brand_voice jsonb,                    -- per-user AI persona (niche/audience/offer/tone/language)
   onboarded_at timestamptz,             -- first-run wizard completion marker (L7); null = not done
@@ -54,7 +57,8 @@ grant select (id, username, ig_user_id, ig_token_expires_at, ig_token_status,
               webhook_subscribed_at, created_at, brand_voice, onboarded_at,
               digest_opt_out, is_admin, color_theme,
               quiz_completed_at, tour_completed_at, niche_slug, last_seen_version,
-              force_password_reset, force_password_reset_at, force_password_reset_reason)
+              force_password_reset, force_password_reset_at, force_password_reset_reason,
+              ig_auth_flow)
   on profiles to authenticated;
 grant insert (id, username) on profiles to authenticated;
 grant update (id, username, brand_voice, onboarded_at, digest_opt_out, color_theme,
