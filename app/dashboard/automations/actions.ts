@@ -13,6 +13,11 @@ import {
   getPageSubscribedFields,
   subscribePageToWebhooks,
 } from "@/lib/auto-reply/graph-calls";
+import {
+  MAX_PUBLIC_REPLIES,
+  MAX_PUBLIC_REPLY_LENGTH,
+  cleanReplies,
+} from "@/lib/auto-reply/public-replies";
 import type { MatchMode } from "@/lib/auto-reply/types";
 import { PREFS_COOKIE, parsePrefs } from "@/lib/prefs";
 import { getDictionary } from "@/lib/i18n/dictionaries";
@@ -32,10 +37,8 @@ type ActionState = { error?: string };
 
 const MAX_KEYWORDS = 20;
 const MAX_KEYWORD_LENGTH = 60;
-const MAX_TEMPLATES = 5;
-// Public comments cap well below this; private reply text must stay under
-// Meta's 1000-char message limit even after the link is appended.
-const MAX_TEMPLATE_LENGTH = 280;
+// Private reply text must stay under Meta's 1000-char message limit even after
+// the link is appended.
 const MAX_DM_LENGTH = 900;
 
 type ParsedAutomation = {
@@ -83,19 +86,17 @@ async function parseAutomationFields(
   }
 
   const templatesRaw = formData.get("public_reply_templates");
-  const public_reply_templates =
-    typeof templatesRaw === "string"
-      ? templatesRaw
-          .split("\n")
-          .map((t) => t.trim())
-          .filter(Boolean)
-          .slice(0, MAX_TEMPLATES)
-      : [];
+  const public_reply_templates = cleanReplies(
+    typeof templatesRaw === "string" ? templatesRaw.split("\n") : []
+  );
+  if (public_reply_templates.length > MAX_PUBLIC_REPLIES) {
+    return { error: dict.errors.publicRepliesMax(MAX_PUBLIC_REPLIES) };
+  }
   if (public_reply_templates.length === 0) {
     public_reply_templates.push(dict.form.defaultTemplate);
   }
-  if (public_reply_templates.some((t) => t.length > MAX_TEMPLATE_LENGTH)) {
-    return { error: dict.errors.templatesMaxLength(MAX_TEMPLATE_LENGTH) };
+  if (public_reply_templates.some((t) => t.length > MAX_PUBLIC_REPLY_LENGTH)) {
+    return { error: dict.errors.templatesMaxLength(MAX_PUBLIC_REPLY_LENGTH) };
   }
 
   const dmRaw = formData.get("dm_message");
@@ -587,19 +588,17 @@ async function parseYouTubeReplyFields(
   }
 
   const templatesRaw = formData.get("public_reply_templates");
-  const public_reply_templates =
-    typeof templatesRaw === "string"
-      ? templatesRaw
-          .split("\n")
-          .map((t) => t.trim())
-          .filter(Boolean)
-          .slice(0, MAX_TEMPLATES)
-      : [];
+  const public_reply_templates = cleanReplies(
+    typeof templatesRaw === "string" ? templatesRaw.split("\n") : []
+  );
+  if (public_reply_templates.length > MAX_PUBLIC_REPLIES) {
+    return { error: dict.errors.publicRepliesMax(MAX_PUBLIC_REPLIES) };
+  }
   if (public_reply_templates.length === 0) {
     return { error: dict.errors.publicReplyRequired };
   }
-  if (public_reply_templates.some((t) => t.length > MAX_TEMPLATE_LENGTH)) {
-    return { error: dict.errors.ytTemplatesMaxLength(MAX_TEMPLATE_LENGTH) };
+  if (public_reply_templates.some((t) => t.length > MAX_PUBLIC_REPLY_LENGTH)) {
+    return { error: dict.errors.ytTemplatesMaxLength(MAX_PUBLIC_REPLY_LENGTH) };
   }
 
   return { keywords, match_mode, public_reply_templates };

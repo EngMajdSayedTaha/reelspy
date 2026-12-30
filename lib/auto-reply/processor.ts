@@ -14,6 +14,7 @@ import { linkMessage, openFollowGate } from "./follow-gate";
 import { replyToComment, sendPrivateReply } from "./graph-calls";
 import { errorText, handleGraphFailure } from "./graph-failure";
 import { matchKeyword } from "./keyword-match";
+import { RECENT_REPLIES_LOOKBACK, cleanReplies, pickPublicReply } from "./public-replies";
 import type { CommentWebhookValue, ReelAutomation } from "./types";
 
 export type ProcessResult =
@@ -26,10 +27,25 @@ export type ProcessResult =
 
 const UNIQUE_VIOLATION = "23505";
 
-function pickTemplate(templates: string[]): string {
-  const usable = templates.filter((t) => t.trim());
-  if (usable.length === 0) return "Check your DMs 📩";
-  return usable[Math.floor(Math.random() * usable.length)];
+// Picks this comment's public reply, avoiding the ones this reel used last. A
+// failed history read only costs the variety, never the reply.
+async function choosePublicReply(
+  admin: SupabaseClient,
+  automation: ReelAutomation
+): Promise<string> {
+  let recent: Array<string | null> = [];
+  if (cleanReplies(automation.public_reply_templates).length > 1) {
+    const { data, error } = await admin
+      .from("automation_events")
+      .select("public_reply_text")
+      .eq("user_id", automation.user_id)
+      .eq("automation_id", automation.id)
+      .order("created_at", { ascending: false })
+      .limit(RECENT_REPLIES_LOOKBACK);
+    if (error) console.error("Failed to read recent public replies", error.message);
+    recent = (data ?? []).map((event: { public_reply_text: string | null }) => event.public_reply_text);
+  }
+  return pickPublicReply(automation.public_reply_templates, recent, "Check your DMs 📩");
 }
 
 export async function processCommentChange(
@@ -73,7 +89,10 @@ export async function processCommentChange(
   const matched = matchKeyword(value.text, automation.keywords, automation.match_mode);
   if (!matched) return "skipped_no_match";
 
-  // Dedupe-as-lock: claim the comment before sending anything.
+  const publicReply = await choosePublicReply(admin, automation);
+
+  // Dedupe-as-lock: claim the comment before sending anything. The chosen reply
+  // goes in with the claim, so comments arriving together see each other's pick.
   const { error: insertError } = await admin.from("automation_events").insert({
     user_id: profile.id,
     automation_id: automation.id,
@@ -83,6 +102,7 @@ export async function processCommentChange(
     commenter_id: value.from?.id ?? null,
     commenter_username: value.from?.username ?? null,
     matched_keyword: matched,
+    public_reply_text: publicReply,
   });
 
   if (insertError) {
@@ -98,10 +118,9 @@ export async function processCommentChange(
   // the DM is the point of the feature.
   if (credentials) {
     try {
-      const template = pickTemplate(automation.public_reply_templates);
       await replyToComment(
         value.id,
-        template,
+        publicReply,
         credentials.token,
         graphBaseForAuthFlow(credentials.authFlow)
       );

@@ -80,6 +80,15 @@ export function EventLog({ events }: EventLogProps) {
               <td className="px-4 py-3">
                 <div className="flex flex-col gap-1">
                   <StatusBadge status={event.public_reply_status} label={dict.statusLabels[event.public_reply_status]} />
+                  {event.public_reply_status === "sent" && event.public_reply_text ? (
+                    <span
+                      dir="auto"
+                      className="max-w-[200px] truncate text-xs text-muted-foreground"
+                      title={event.public_reply_text}
+                    >
+                      {event.public_reply_text}
+                    </span>
+                  ) : null}
                   {event.public_reply_error ? (
                     <span className="max-w-[200px] truncate text-xs text-danger" title={event.public_reply_error}>
                       {event.public_reply_error}

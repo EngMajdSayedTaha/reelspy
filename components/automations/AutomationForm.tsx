@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { ReplyListEditor } from "@/components/automations/ReplyListEditor";
 import { SuggestionFlipper } from "@/components/automations/SuggestionFlipper";
 import { isReelItem } from "@/lib/instagram/insights-export";
 import { requestJson } from "@/lib/utils/api";
@@ -258,13 +259,10 @@ export function AutomationForm({ action, automatedMediaIds }: AutomationFormProp
 
         <div className="min-w-0 space-y-4">
           <div className="space-y-2">
-            <Label htmlFor="automation_templates">{dict.form.publicRepliesLabel}</Label>
-            <Textarea
+            <ReplyListEditor
               id="automation_templates"
-              rows={2}
-              placeholder={dict.form.publicRepliesPlaceholder}
               value={templates}
-              onChange={(e) => setTemplates(e.target.value)}
+              onChange={setTemplates}
               disabled={isPending}
             />
             <SuggestionFlipper

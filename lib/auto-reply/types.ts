@@ -32,6 +32,8 @@ export type AutomationEvent = {
   commenter_id: string | null;
   commenter_username: string | null;
   matched_keyword: string | null;
+  /** The public reply picked for this comment. */
+  public_reply_text: string | null;
   public_reply_status: AutomationEventStatus;
   public_reply_error: string | null;
   dm_status: AutomationEventStatus;

@@ -3,7 +3,7 @@
 The Auto-Reply module links one of **your own reels** to keywords. When a
 follower comments a matching keyword, ReelSpy:
 
-1. posts a **public reply** under the comment (rotating templates, e.g. "Check your DMs 📩"), and
+1. posts a **public reply** under the comment (picked at random from the set you write for that reel, skipping the ones used most recently), and
 2. sends the follower a **private reply DM** with your message + link.
 
 It also supports **DM keyword automations**: when someone sends your account a

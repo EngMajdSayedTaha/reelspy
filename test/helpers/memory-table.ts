@@ -57,6 +57,8 @@ export function memoryDb(
 
   function builder(name: string) {
     const filters: Filter[] = [];
+    const sorts: { col: string; sign: 1 | -1 }[] = [];
+    let max = Infinity;
     let headOnly = false;
     let wantCount = false;
     let pending: { kind: "insert" | "update" | "upsert" | "delete"; payload: Row } | null = null;
@@ -66,7 +68,17 @@ export function memoryDb(
     const apply = (): { data: Row[]; error: DbError | null } => {
       // Copies, like rows off the wire: a caller holding a result must not see
       // later writes through it.
-      if (!pending) return { data: matched().map((r) => ({ ...r })), error: null };
+      if (!pending) {
+        // Compared as text, which is right for the ISO timestamps sorted on here.
+        const rows = matched().sort((a, b) => {
+          for (const { col, sign } of sorts) {
+            const order = String(a[col] ?? "").localeCompare(String(b[col] ?? ""));
+            if (order) return order * sign;
+          }
+          return 0;
+        });
+        return { data: rows.slice(0, max).map((r) => ({ ...r })), error: null };
+      }
       const { kind, payload } = pending;
 
       if (kind === "insert" || kind === "upsert") {
@@ -166,9 +178,15 @@ export function memoryDb(
         filters.push((r) => vals.includes(r[col]));
         return chain;
       },
-      order: () => chain,
+      order: (col: string, opts?: { ascending?: boolean }) => {
+        sorts.push({ col, sign: opts?.ascending === false ? -1 : 1 });
+        return chain;
+      },
       range: () => chain,
-      limit: () => chain,
+      limit: (count: number) => {
+        max = count;
+        return chain;
+      },
       insert: (payload: Row) => {
         pending = { kind: "insert", payload };
         return chain;

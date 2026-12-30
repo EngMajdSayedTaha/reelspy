@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { ReplyListEditor } from "@/components/automations/ReplyListEditor";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { useDict } from "@/lib/i18n/I18nProvider";
 import type { ReelAutomation } from "@/lib/auto-reply/types";
@@ -167,16 +168,12 @@ export function AutomationCard({
               />
             </div>
           ) : null}
-          <div className="space-y-1.5">
-            <Label htmlFor={`templates_${automation.id}`}>{dict.publicRepliesLabel}</Label>
-            <Textarea
-              id={`templates_${automation.id}`}
-              rows={2}
-              value={templates}
-              onChange={(e) => setTemplates(e.target.value)}
-              disabled={isPending}
-            />
-          </div>
+          <ReplyListEditor
+            id={`templates_${automation.id}`}
+            value={templates}
+            onChange={setTemplates}
+            disabled={isPending}
+          />
           <div className="space-y-1.5">
             <Label htmlFor={`dm_${automation.id}`}>{dict.dmMessageLabel}</Label>
             <Textarea
@@ -234,6 +231,11 @@ export function AutomationCard({
                 </Badge>
               ))
             )}
+            {automation.public_reply_templates.length > 1 ? (
+              <Badge variant="outline" className="border-border-strong text-muted-foreground">
+                {dict.randomRepliesBadge(automation.public_reply_templates.length)}
+              </Badge>
+            ) : null}
             {automation.follow_gate ? (
               <Badge variant="outline" className="border-primary/40 bg-primary/10 text-primary">
                 {dict.followGateBadge}

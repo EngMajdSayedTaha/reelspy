@@ -474,6 +474,7 @@ create table automation_events (
   commenter_id text,
   commenter_username text,
   matched_keyword text,
+  public_reply_text text,                 -- the reply picked for this comment
   public_reply_status text not null default 'pending',
   public_reply_error text,
   dm_status text not null default 'pending',

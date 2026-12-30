@@ -30,8 +30,8 @@ export function pickRandomIcon(icons: string[]): string {
  * Applies a picked suggestion to the current field value.
  * - "replace" (single-message fields like the DM/reply text): the suggestion
  *   becomes the new value outright.
- * - "append-line" (rotated multi-template fields like public replies): the
- *   suggestion is added as a new line so it joins the rotation instead of
+ * - "append-line" (multi-reply fields like public replies): the
+ *   suggestion is added as a new line so it joins the set instead of
  *   overwriting what's already there.
  */
 export function applySuggestion(value: string, suggestion: string, mode: SuggestionApplyMode): string {
