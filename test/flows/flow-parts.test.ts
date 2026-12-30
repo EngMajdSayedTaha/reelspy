@@ -64,6 +64,13 @@ describe("templates", () => {
   });
 });
 
+describe("the email-a-file template", () => {
+  it("checks the follow before anything else", () => {
+    const flow = buildTemplate("email_file", getDictionary("en").flows.defaults, PROFILE);
+    expect(flow.nodes.find((n) => n.id === flow.start)?.type).toBe("follow_gate");
+  });
+});
+
 describe("flows saved before the follow and confirm messages", () => {
   it("still open, and keep skipping an answer they already have", () => {
     const flow = buildTemplate("email_file", getDictionary("en").flows.defaults, PROFILE);

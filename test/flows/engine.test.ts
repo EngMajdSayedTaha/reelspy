@@ -347,7 +347,7 @@ describe("someone who already follows", () => {
 });
 
 describe("an email we already have", () => {
-  const nodes = () => [askEmail("gate"), gate("email"), sendEmailStep({ next: "done" }), message("done", "sent")];
+  const nodes = () => [gate("ask"), askEmail("email"), sendEmailStep({ next: "done" }), message("done", "sent")];
   const known = async () => {
     world(nodes());
     graph.messages.length = 0;
@@ -390,19 +390,29 @@ describe("an email we already have", () => {
     expect(contact().email).toBe("other@b.co");
   });
 
-  it("still asks a non-follower to follow before sending", async () => {
+  it("comes after the follow check for someone who unfollowed", async () => {
     await known();
     graph.follows = false;
-    await tap("ask", "keep");
-    expect(texts().at(-1)).toBe("follow first");
+    graph.messages.length = 0;
+    await comment();
+    expect(texts()).toEqual(["follow first"]);
+    await tap("gate", "check");
+    expect(texts()).toEqual(["follow first", "not yet"]);
     expect(email).not.toHaveBeenCalled();
+
+    graph.follows = true;
+    vi.setSystemTime(Date.now() + 15_000);
+    await tap("gate", "check");
+    expect(texts().at(-1)).toBe("send to a@b.co?");
+    await tap("ask", "keep");
+    expect(email.mock.calls.map(([m]) => m.to)).toEqual(["a@b.co"]);
   });
 
   it("is used without a word, or asked again, when the step says so", async () => {
     for (const [ifKnown, first] of [["skip", "sent"], ["ask", "email?"]] as const) {
       await known();
       const { definition } = db.tables.flows[0] as { definition: { nodes: FlowNode[] } };
-      const ask = definition.nodes[0];
+      const ask = definition.nodes[1];
       if (ask.type === "ask") ask.data.ifKnown = ifKnown;
       graph.messages.length = 0;
       await comment();

@@ -13,7 +13,7 @@ const en = {
       follow_link: { name: "Follow, then link", desc: "They follow you, then get your link." },
       email_file: {
         name: "Email a file",
-        desc: "They leave their email, and the file arrives in their inbox. Only people who don't follow you are asked to.",
+        desc: "Checks that they follow you, asks for their email, and the file arrives in their inbox.",
       },
       dm_file: { name: "File in the DM", desc: "They follow you, then get the file in the chat." },
       menu: { name: "Menu with choices", desc: "They pick an option and each one has its own answer." },
@@ -276,7 +276,7 @@ const ar: typeof en = {
       follow_link: { name: "متابعة ثم رابط", desc: "يتابعك أولاً، ثم يصله الرابط." },
       email_file: {
         name: "ملف بالإيميل",
-        desc: "يكتب إيميله ويصله الملف على بريده. ويُطلب ممن لا يتابعك فقط أن يتابع.",
+        desc: "نتأكد أنه يتابعك، ثم يكتب إيميله ويصله الملف على بريده.",
       },
       dm_file: { name: "ملف بالخاص", desc: "يتابعك، ثم يصله الملف داخل المحادثة." },
       menu: { name: "قائمة خيارات", desc: "يختار خياراً، ولكل خيار جوابه." },

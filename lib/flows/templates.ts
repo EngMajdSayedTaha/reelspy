@@ -119,9 +119,7 @@ export function buildTemplate(id: TemplateId, t: Texts, profileUrl: string): Flo
       done.data.text = t.emailSent;
       const failed = make("message", "failed");
       failed.data.text = t.emailFailed;
-      // The question comes first: answering it is what lets Meta tell us whether
-      // they follow, so followers go straight through and never see the gate.
-      const flow = chain([ask, gate, email, done]);
+      const flow = chain([gate, ask, email, done]);
       const sender = flow.nodes.find((n) => n.id === "email")!;
       sender.out.error = "failed";
       flow.nodes.push({ ...failed, position: { x: 3 * STEP_X, y: 220 } });
