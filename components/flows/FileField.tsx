@@ -31,7 +31,7 @@ export function FileField({
   onChange: (ids: string[]) => void;
   onUploaded: (file: FlowFile) => void;
 }) {
-  const dict = useDict().flows;
+  const { flows: dict, common } = useDict();
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const chosen = selected.flatMap((id) => files.find((f) => f.id === id) ?? []);
@@ -70,7 +70,7 @@ export function FileField({
             type="button"
             variant="ghost"
             size="icon-xs"
-            aria-label={`${dict.list.delete}: ${file.name}`}
+            aria-label={`${common.delete}: ${file.name}`}
             onClick={() => onChange(selected.filter((id) => id !== file.id))}
           >
             <X />

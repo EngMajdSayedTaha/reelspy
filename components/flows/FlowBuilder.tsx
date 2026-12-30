@@ -16,10 +16,13 @@ import {
 import { AlertCircle, AlertTriangle, ArrowLeft, CheckCircle2, Loader2, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { saveFlow, setFlowActive } from "@/app/dashboard/automations/flows/actions";
+import { ReplyLanguagePicker, useReplyLanguage } from "@/components/automations/ReplyLanguage";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
+import { translateDefinition, translateReady } from "@/lib/auto-reply/reply-locale";
+import type { Locale } from "@/lib/i18n/config";
 import { useDict } from "@/lib/i18n/I18nProvider";
 import {
   NODE_TYPES,
@@ -66,7 +69,9 @@ export function FlowBuilder({
   initialFiles: FlowFile[];
   profileUrl: string;
 }) {
-  const dict = useDict().flows;
+  const fullDict = useDict();
+  const dict = fullDict.flows;
+  const texts = useReplyLanguage().dict.flows.defaults;
   const router = useRouter();
   const confirm = useConfirm();
 
@@ -169,6 +174,20 @@ export function FlowBuilder({
     [change]
   );
 
+  /** Ready-made texts change language; the ones the owner wrote stay as they are. */
+  const translate = (locale: Locale) => {
+    const nextDefinition = translateDefinition(definition, locale);
+    const publicReplies = trigger.publicReplies.map((reply) => translateReady(reply, locale));
+    if (
+      JSON.stringify([nextDefinition, publicReplies]) ===
+      JSON.stringify([definition, trigger.publicReplies])
+    ) {
+      return;
+    }
+    change(() => nextDefinition);
+    setTrigger({ ...trigger, publicReplies });
+  };
+
   const select = (id: string | null) => {
     setSelectedId(id);
     setSelectedEdge(null);
@@ -190,7 +209,7 @@ export function FlowBuilder({
       x: (from?.position.x ?? 0) + STEP_GAP,
       y: (from?.position.y ?? 0) + siblings * 220,
     };
-    const step = newNode(type, id, position, dict.defaults, profileUrl);
+    const step = newNode(type, id, position, texts, profileUrl);
     setCanvasNodes((current) => [
       ...current,
       { id, type: "step", position, data: { step, severity: null, fileNames } },
@@ -289,14 +308,14 @@ export function FlowBuilder({
     <LocaleDirection>
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        <Button asChild variant="ghost" size="icon" aria-label={dict.title}>
+        <Button asChild variant="ghost" size="icon" aria-label={fullDict.automations.page.title}>
           <Link
-            href="/dashboard/automations/flows"
+            href="/dashboard/automations"
             onClick={async (event) => {
               if (!dirty) return;
               event.preventDefault();
               if (await confirm({ title: dict.builder.leaveConfirm, destructive: true })) {
-                router.push("/dashboard/automations/flows");
+                router.push("/dashboard/automations");
               }
             }}
           >
@@ -318,7 +337,8 @@ export function FlowBuilder({
         <span className="text-xs text-muted-foreground" role="status">
           {pending ? dict.builder.saving : dirty ? dict.builder.unsaved : ""}
         </span>
-        <div className="ms-auto flex gap-2">
+        <div className="ms-auto flex flex-wrap items-center gap-2">
+          <ReplyLanguagePicker compact onPick={translate} />
           <Button type="button" variant="outline" size="lg" disabled={pending} onClick={() => run(toggle)}>
             {active ? dict.builder.turnOff : dict.builder.turnOn}
           </Button>

@@ -33,7 +33,7 @@ export function DialogContent({
           <RadixDialog.Title className="text-lg font-semibold text-foreground">{title}</RadixDialog.Title>
           {description ? (
             <RadixDialog.Description className="mt-1 text-sm text-muted-foreground">
-              {description}
+              <bdi>{description}</bdi>
             </RadixDialog.Description>
           ) : null}
         </div>

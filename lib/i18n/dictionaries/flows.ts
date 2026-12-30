@@ -4,33 +4,10 @@
 const en = {
   flows: {
     title: "Flows",
-    subtitle:
-      "Build whole conversations: buttons, follow check, questions, files, emails, waits and conditions.",
-    back: "Auto-Reply",
-    promoTitle: "Flow builder",
-    promoDesc:
-      "Go beyond one link: ask for an email, send a file by DM or email, branch on answers, wait and follow up.",
-    promoOpen: "Open flows",
-    tabs: { flows: "Flows", contacts: "Contacts", files: "Files" },
     list: {
-      empty: "No flows yet. Start from a template above.",
-      newTitle: "New flow",
-      newDesc: "Pick a starting point. You can change every step afterwards.",
-      convertTitle: "Turn one of your automations into a flow",
-      convertDesc: "Makes an editable copy. The original keeps working until you turn the flow on.",
-      convert: "Convert",
-      started: "Started",
-      completed: "Finished",
       active: "On",
       paused: "Off",
-      edit: "Edit",
-      duplicate: "Duplicate",
-      delete: "Delete",
-      deleteTitle: "Delete this flow?",
-      deleteDesc: "Its run history goes with it. People halfway through will get no further messages.",
       copySuffix: "copy",
-      anyReel: "Any reel",
-      steps: (n: number) => (n === 1 ? "1 step" : `${n} steps`),
     },
     templates: {
       follow_link: { name: "Follow, then link", desc: "They follow you, then get your link." },
@@ -275,33 +252,10 @@ const en = {
 const ar: typeof en = {
   flows: {
     title: "الفلوهات",
-    subtitle: "ركّب محادثة كاملة: أزرار، تحقق من المتابعة، أسئلة، ملفات، إيميلات، انتظار وشروط.",
-    back: "الرد التلقائي",
-    promoTitle: "منشئ الفلوهات",
-    promoDesc:
-      "أكثر من مجرد رابط: اطلب الإيميل، أرسل ملفاً بالخاص أو بالإيميل، غيّر المسار حسب الجواب، وانتظر ثم تابع.",
-    promoOpen: "افتح الفلوهات",
-    tabs: { flows: "الفلوهات", contacts: "جهات الاتصال", files: "الملفات" },
     list: {
-      empty: "لا يوجد فلو بعد. ابدأ من قالب في الأعلى.",
-      newTitle: "فلو جديد",
-      newDesc: "اختر نقطة بداية، ويمكنك تغيير كل خطوة بعدها.",
-      convertTitle: "حوّل أتمتة موجودة إلى فلو",
-      convertDesc: "ينشئ نسخة قابلة للتعديل. تبقى الأتمتة الأصلية شغالة حتى تشغّل الفلو.",
-      convert: "حوّل",
-      started: "بدأوا",
-      completed: "أكملوا",
       active: "شغال",
       paused: "متوقف",
-      edit: "تعديل",
-      duplicate: "نسخ",
-      delete: "حذف",
-      deleteTitle: "حذف هذا الفلو؟",
-      deleteDesc: "يُحذف سجله معه، ومن كان في منتصفه لن تصله رسائل أخرى.",
       copySuffix: "نسخة",
-      anyReel: "أي ريل",
-      steps: (n: number) =>
-        n === 1 ? "خطوة واحدة" : n === 2 ? "خطوتان" : n >= 3 && n <= 10 ? `${n} خطوات` : `${n} خطوة`,
     },
     templates: {
       follow_link: { name: "متابعة ثم رابط", desc: "يتابعك أولاً، ثم يصله الرابط." },

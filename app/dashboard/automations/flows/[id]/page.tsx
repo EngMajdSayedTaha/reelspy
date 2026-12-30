@@ -1,8 +1,10 @@
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
+import { ReplyLanguageProvider } from "@/components/automations/ReplyLanguage";
 import { FlowBuilder } from "@/components/flows/FlowBuilder";
 import { RunLog, type RunWithDetails } from "@/components/flows/RunLog";
+import { REPLY_LOCALE_COOKIE, resolveReplyLocale } from "@/lib/auto-reply/reply-locale";
 import { instagramProfileUrl } from "@/lib/flows/queries";
 import type { FlowFile, FlowRow, FlowRunEvent } from "@/lib/flows/types";
 import { getDictionary } from "@/lib/i18n/dictionaries";
@@ -16,7 +18,8 @@ export default async function FlowPage({ params }: { params: Promise<{ id: strin
   const { id } = await params;
   if (!z.uuid().safeParse(id).success) notFound();
   const supabase = await createClient();
-  const { locale } = parsePrefs((await cookies()).get(PREFS_COOKIE)?.value);
+  const cookieStore = await cookies();
+  const { locale } = parsePrefs(cookieStore.get(PREFS_COOKIE)?.value);
   const dict = getDictionary(locale).flows;
   const {
     data: { user },
@@ -57,12 +60,16 @@ export default async function FlowPage({ params }: { params: Promise<{ id: strin
   return (
     <div className="space-y-6">
       <h1 className="sr-only">{flow.name}</h1>
-      <FlowBuilder
-        key={flow.id}
-        flow={flow}
-        initialFiles={(files ?? []) as FlowFile[]}
-        profileUrl={profileUrl}
-      />
+      <ReplyLanguageProvider
+        initial={resolveReplyLocale(cookieStore.get(REPLY_LOCALE_COOKIE)?.value, locale)}
+      >
+        <FlowBuilder
+          key={flow.id}
+          flow={flow}
+          initialFiles={(files ?? []) as FlowFile[]}
+          profileUrl={profileUrl}
+        />
+      </ReplyLanguageProvider>
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">{dict.builder.log}</h2>
         <RunLog

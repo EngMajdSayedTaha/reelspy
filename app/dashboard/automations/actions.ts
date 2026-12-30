@@ -13,11 +13,13 @@ import {
   getPageSubscribedFields,
   subscribePageToWebhooks,
 } from "@/lib/auto-reply/graph-calls";
+import { parseKeywords } from "@/lib/auto-reply/keywords";
 import {
   MAX_PUBLIC_REPLIES,
   MAX_PUBLIC_REPLY_LENGTH,
   cleanReplies,
 } from "@/lib/auto-reply/public-replies";
+import { REPLY_LOCALE_COOKIE, resolveReplyLocale } from "@/lib/auto-reply/reply-locale";
 import type { MatchMode } from "@/lib/auto-reply/types";
 import { PREFS_COOKIE, parsePrefs } from "@/lib/prefs";
 import { getDictionary } from "@/lib/i18n/dictionaries";
@@ -60,18 +62,7 @@ async function parseAutomationFields(
     modeRaw === "exact" ? "exact" : modeRaw === "any" ? "any" : "contains";
 
   // "any" mode triggers on every comment — keywords are ignored and stored empty.
-  const keywordsRaw = formData.get("keywords");
-  const keywords =
-    match_mode === "any"
-      ? []
-      : Array.from(
-          new Set(
-            (typeof keywordsRaw === "string" ? keywordsRaw : "")
-              .split(/[,\n]+/)
-              .map((k) => k.trim().toLowerCase())
-              .filter(Boolean)
-          )
-        );
+  const keywords = match_mode === "any" ? [] : parseKeywords(formData.get("keywords"));
 
   if (match_mode !== "any") {
     if (keywords.length === 0) {
@@ -93,7 +84,10 @@ async function parseAutomationFields(
     return { error: dict.errors.publicRepliesMax(MAX_PUBLIC_REPLIES) };
   }
   if (public_reply_templates.length === 0) {
-    public_reply_templates.push(dict.form.defaultTemplate);
+    const cookieStore = await cookies();
+    const { locale } = parsePrefs(cookieStore.get(PREFS_COOKIE)?.value);
+    const replyLocale = resolveReplyLocale(cookieStore.get(REPLY_LOCALE_COOKIE)?.value, locale);
+    public_reply_templates.push(getDictionary(replyLocale).automations.form.defaultTemplate);
   }
   if (public_reply_templates.some((t) => t.length > MAX_PUBLIC_REPLY_LENGTH)) {
     return { error: dict.errors.templatesMaxLength(MAX_PUBLIC_REPLY_LENGTH) };
@@ -282,18 +276,7 @@ async function parseDmAutomationFields(
   const match_mode: MatchMode =
     modeRaw === "exact" ? "exact" : modeRaw === "any" ? "any" : "contains";
 
-  const keywordsRaw = formData.get("keywords");
-  const keywords =
-    match_mode === "any"
-      ? []
-      : Array.from(
-          new Set(
-            (typeof keywordsRaw === "string" ? keywordsRaw : "")
-              .split(/[,\n]+/)
-              .map((k) => k.trim().toLowerCase())
-              .filter(Boolean)
-          )
-        );
+  const keywords = match_mode === "any" ? [] : parseKeywords(formData.get("keywords"));
 
   if (match_mode !== "any") {
     if (keywords.length === 0) {
@@ -562,18 +545,7 @@ async function parseYouTubeReplyFields(
   const match_mode: MatchMode =
     modeRaw === "exact" ? "exact" : modeRaw === "any" ? "any" : "contains";
 
-  const keywordsRaw = formData.get("keywords");
-  const keywords =
-    match_mode === "any"
-      ? []
-      : Array.from(
-          new Set(
-            (typeof keywordsRaw === "string" ? keywordsRaw : "")
-              .split(/[,\n]+/)
-              .map((k) => k.trim().toLowerCase())
-              .filter(Boolean)
-          )
-        );
+  const keywords = match_mode === "any" ? [] : parseKeywords(formData.get("keywords"));
 
   if (match_mode !== "any") {
     if (keywords.length === 0) {

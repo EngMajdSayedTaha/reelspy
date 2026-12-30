@@ -5,6 +5,7 @@ import { cookies } from "next/headers";
 import { z } from "zod";
 import type { ReelAutomation } from "@/lib/auto-reply/types";
 import { cleanReplies } from "@/lib/auto-reply/public-replies";
+import { REPLY_LOCALE_COOKIE, resolveReplyLocale } from "@/lib/auto-reply/reply-locale";
 import { isAdminUser } from "@/lib/billing/admin";
 import { limitOf, withinLimitOf } from "@/lib/billing/entitlements";
 import { resolveUserEntitlements } from "@/lib/billing/resolve";
@@ -31,18 +32,29 @@ import { createClient } from "@/lib/supabase/server";
 // own user id.
 
 const MAX_FILES = 50;
-const PATH = "/dashboard/automations/flows";
+// Flows, contacts and files are all listed on the Auto-Reply page.
+const PATH = "/dashboard/automations";
 
 type Failure = { error: string };
 
 async function context() {
-  const { locale } = parsePrefs((await cookies()).get(PREFS_COOKIE)?.value);
+  const cookieStore = await cookies();
+  const { locale } = parsePrefs(cookieStore.get(PREFS_COOKIE)?.value);
+  const replyLocale = resolveReplyLocale(cookieStore.get(REPLY_LOCALE_COOKIE)?.value, locale);
   const fullDict = getDictionary(locale);
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  return { user, supabase, admin: createAdminClient(), fullDict, dict: fullDict.flows };
+  return {
+    user,
+    supabase,
+    admin: createAdminClient(),
+    fullDict,
+    dict: fullDict.flows,
+    /** What followers will read, in the language chosen for replies. */
+    replyTexts: getDictionary(replyLocale).flows.defaults,
+  };
 }
 
 type Context = Awaited<ReturnType<typeof context>>;
@@ -106,7 +118,7 @@ export async function createFlow(template: string): Promise<{ id: string } | Fai
   const profileUrl = await instagramProfileUrl(ctx.admin, ctx.user.id);
   return insertFlow(ctx, ctx.user.id, {
     name: ctx.dict.templates[id.data].name,
-    definition: buildTemplate(id.data, ctx.dict.defaults, profileUrl),
+    definition: buildTemplate(id.data, ctx.replyTexts, profileUrl),
   });
 }
 
@@ -122,7 +134,7 @@ export async function convertAutomation(automationId: string): Promise<{ id: str
     .maybeSingle<ReelAutomation>();
   if (!automation) return { error: ctx.dict.errors.notFound };
   const profileUrl = await instagramProfileUrl(ctx.admin, ctx.user.id);
-  const { trigger, definition } = fromAutomation(automation, ctx.dict.defaults, profileUrl);
+  const { trigger, definition } = fromAutomation(automation, ctx.replyTexts, profileUrl);
   return insertFlow(ctx, ctx.user.id, {
     name: (automation.media_caption?.split("\n")[0].trim() || automation.keywords[0] || ctx.dict.title).slice(0, 80),
     ...triggerToRow(trigger),

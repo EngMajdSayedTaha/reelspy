@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { CheckCircle2, Circle, HelpCircle, RefreshCw } from "lucide-react";
+import { CheckCircle2, ChevronDown, Circle, HelpCircle, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import type { ResubscribeResult } from "@/app/dashboard/automations/actions";
@@ -47,17 +47,17 @@ export function DmDiagnostics({ subscribedAt, resubscribeAction }: DmDiagnostics
   };
 
   return (
-    <div className="space-y-3 rounded-xl border border-border bg-card p-4 text-sm">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <HelpCircle className="h-4 w-4 text-brand" />
-          <h3 className="font-semibold text-foreground">{dict.title}</h3>
-        </div>
-        <Button type="button" size="sm" variant="outline" onClick={run} disabled={isPending}>
-          <RefreshCw className={`h-4 w-4 ${isPending ? "animate-spin" : ""}`} />
-          {isPending ? dict.checking : dict.recheck}
-        </Button>
-      </div>
+    <details className="group rounded-2xl border border-border bg-card text-sm">
+      <summary className="flex cursor-pointer list-none items-center gap-2 rounded-2xl p-4 font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
+        <HelpCircle className="size-4 text-accent-brand" aria-hidden />
+        {dict.title}
+        <ChevronDown className="ms-auto size-4 text-muted-foreground transition group-open:rotate-180" aria-hidden />
+      </summary>
+      <div className="space-y-3 px-4 pb-4">
+      <Button type="button" variant="outline" onClick={run} disabled={isPending}>
+        <RefreshCw className={isPending ? "animate-spin" : ""} />
+        {isPending ? dict.checking : dict.recheck}
+      </Button>
 
       <ul className="space-y-1.5 text-muted-foreground">
         <Item ok={subscribed}>{dict.pageSubscribed}</Item>
@@ -83,7 +83,8 @@ export function DmDiagnostics({ subscribedAt, resubscribeAction }: DmDiagnostics
           {dict.step2After}
         </p>
       </div>
-    </div>
+      </div>
+    </details>
   );
 }
 

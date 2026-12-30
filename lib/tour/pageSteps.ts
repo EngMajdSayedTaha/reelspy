@@ -163,11 +163,9 @@ export function buildPageTourSteps(page: PageTourKey, dict: Dict): TourStep[] {
     case "automations": {
       const s = dict.automations.pageTour.steps;
       return [
-        { element: '[data-tour="platform-tabs"]', title: s.platformTabs.title, description: s.platformTabs.desc },
-        { element: '[data-tour="ig-subtabs"]', title: s.igSubtabs.title, description: s.igSubtabs.desc },
-        { element: '[data-tour="automation-form"]', title: s.form.title, description: s.form.desc },
+        { element: '[data-tour="automation-new"]', title: s.create.title, description: s.create.desc },
         { element: '[data-tour="automation-cards"]', title: s.cards.title, description: s.cards.desc },
-        { element: '[data-tour="activity-log"]', title: s.activityLog.title, description: s.activityLog.desc },
+        { element: '[data-tour="automation-tabs"]', title: s.tabs.title, description: s.tabs.desc },
       ];
     }
     default:

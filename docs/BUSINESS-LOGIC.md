@@ -335,7 +335,7 @@ Admins resolve to the top tier for entitlements (§1).
 
 - **i18n (X1):** English + Arabic with full RTL, IBM Plex Arabic; locale in the prefs cookie (device-local), `dir`/`lang` stamped in the root layout. Dictionaries: `lib/i18n/dictionaries/`.
 - **Color themes:** light/dark (next-themes) is orthogonal to the **preset palette** (`data-theme` on `<html>`). Default palette is **mono**; **volt** (the neon-yellow `#F9E400` brand accent) is a preset. Stored in its own cookie for flash-free SSR; `profiles.color_theme` is the cross-device source of truth. `lib/color-theme.ts`.
-- **User prefs** (toast duration, default sync depth, feed page size, locale): non-httpOnly cookie `reelspy_prefs` (`lib/prefs.ts`), not DB.
+- **User prefs** (toast duration, default sync depth, feed page size, locale): non-httpOnly cookie `reelspy_prefs` (`lib/prefs.ts`), not DB. The language of ready-made auto-reply texts is separate from the app locale: cookie `reelspy_reply_lang` (`lib/auto-reply/reply-locale.ts`).
 
 ---
 

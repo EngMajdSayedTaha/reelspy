@@ -1,22 +1,13 @@
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import Link from "next/link";
-import { AlertTriangle, ArrowRight, Workflow } from "lucide-react";
-import { PREFS_COOKIE, parsePrefs } from "@/lib/prefs";
-import { getDictionary } from "@/lib/i18n/dictionaries";
-import { PageTourButton } from "@/components/tour/PageTourButton";
-import { AutomationCard } from "@/components/automations/AutomationCard";
-import { AutomationForm } from "@/components/automations/AutomationForm";
-import { AutomationsTabs } from "@/components/automations/AutomationsTabs";
-import { DmAutomationCard } from "@/components/automations/DmAutomationCard";
-import { DmAutomationForm } from "@/components/automations/DmAutomationForm";
+import { AlertTriangle } from "lucide-react";
+import { AutoReplyHome } from "@/components/automations/AutoReplyHome";
 import { DmDiagnostics } from "@/components/automations/DmDiagnostics";
-import { DmEventLog } from "@/components/automations/DmEventLog";
-import { EventLog } from "@/components/automations/EventLog";
-import { YouTubeAutomationCard } from "@/components/automations/YouTubeAutomationCard";
-import { YouTubeAutomationForm } from "@/components/automations/YouTubeAutomationForm";
-import { YouTubeEventLog } from "@/components/automations/YouTubeEventLog";
-import { createClient } from "@/lib/supabase/server";
+import { sortReplies, type FlowSummary } from "@/components/automations/reply-items";
+import { ReplyLanguageProvider } from "@/components/automations/ReplyLanguage";
+import { buildActivity, type FlowRunSummary } from "@/lib/auto-reply/activity";
+import { REPLY_LOCALE_COOKIE, resolveReplyLocale } from "@/lib/auto-reply/reply-locale";
 import type {
   AutomationEvent,
   DmAutomation,
@@ -25,23 +16,16 @@ import type {
   YouTubeAutomation,
   YouTubeAutomationEvent,
 } from "@/lib/auto-reply/types";
-import {
-  createAutomation,
-  createDmAutomation,
-  createYouTubeAutomation,
-  deleteAutomation,
-  deleteDmAutomation,
-  deleteYouTubeAutomation,
-  resubscribeWebhooks,
-  toggleAutomationActive,
-  toggleDmAutomationActive,
-  toggleYouTubeAutomationActive,
-  updateAutomation,
-  updateDmAutomation,
-  updateYouTubeAutomation,
-} from "./actions";
+import type { FlowContact, FlowFile, FlowRow } from "@/lib/flows/types";
+import { getDictionary } from "@/lib/i18n/dictionaries";
+import { readMyInsightsCache } from "@/lib/instagram/my-insights";
+import { PREFS_COOKIE, parsePrefs } from "@/lib/prefs";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
+import { resubscribeWebhooks } from "./actions";
 
 const EVENT_LOG_LIMIT = 50;
+const CONTACTS_SHOWN = 200;
 
 function Notice({ children }: { children: React.ReactNode }) {
   return (
@@ -52,28 +36,11 @@ function Notice({ children }: { children: React.ReactNode }) {
   );
 }
 
-function SectionIntro({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <div className="space-y-1">
-      <h2 className="text-lg font-semibold text-foreground">{title}</h2>
-      <p className="text-sm text-muted-foreground">{children}</p>
-    </div>
-  );
-}
-
-function EmptyState({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="rounded-xl border border-dashed border-border-strong bg-background p-5 text-sm text-muted-foreground">
-      {children}
-    </div>
-  );
-}
-
 export default async function AutomationsPage() {
   const supabase = await createClient();
-  const { locale } = parsePrefs((await cookies()).get(PREFS_COOKIE)?.value);
-  const fullDict = getDictionary(locale);
-  const dict = fullDict.automations;
+  const cookieStore = await cookies();
+  const { locale } = parsePrefs(cookieStore.get(PREFS_COOKIE)?.value);
+  const dict = getDictionary(locale).automations;
 
   const {
     data: { user },
@@ -92,6 +59,11 @@ export default async function AutomationsPage() {
     { data: ytConnection },
     { data: ytAutomationRows },
     { data: ytEventRows },
+    { data: flowRows, error: flowsError },
+    { data: runRows },
+    { data: contactRows },
+    { data: fileRows },
+    reelCache,
   ] = await Promise.all([
     supabase
       .from("profiles")
@@ -144,30 +116,88 @@ export default async function AutomationsPage() {
       .eq("user_id", user.id)
       .order("created_at", { ascending: false })
       .limit(EVENT_LOG_LIMIT),
+    supabase
+      .from("flows")
+      .select("*")
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: false }),
+    supabase
+      .from("flow_runs")
+      .select(
+        "id, flow_id, status, trigger_text, last_error, created_at, flow:flows(name), contact:flow_contacts(username, name)"
+      )
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: false })
+      .limit(EVENT_LOG_LIMIT),
+    supabase
+      .from("flow_contacts")
+      .select("*")
+      .eq("user_id", user.id)
+      .order("updated_at", { ascending: false })
+      .limit(CONTACTS_SHOWN + 1),
+    supabase
+      .from("flow_files")
+      .select("*")
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: false }),
+    readMyInsightsCache(createAdminClient(), user.id).catch(() => null),
   ]);
 
-  if (error) {
-    throw new Error(error.message);
+  if (error || flowsError) {
+    throw new Error((error ?? flowsError)?.message);
   }
 
-  const automations = (automationRows ?? []) as ReelAutomation[];
-  const events = (eventRows ?? []) as AutomationEvent[];
-  const dmAutomations = (dmAutomationRows ?? []) as DmAutomation[];
-  const dmEvents = (dmEventRows ?? []) as DmAutomationEvent[];
+  // Instagram's cover links expire, so the one saved with an automation breaks
+  // after a while. The reel cache is refreshed regularly and has a newer one.
+  const covers = new Map(
+    (reelCache?.payload.media ?? []).map((reel) => [reel.id, reel.thumbnail_url ?? null])
+  );
+  const cover = (row: { ig_media_id: string | null; media_thumbnail_url: string | null }) =>
+    covers.get(row.ig_media_id ?? "") ?? row.media_thumbnail_url;
+
+  const runCount = async (flowId: string, completedOnly: boolean) => {
+    const query = supabase
+      .from("flow_runs")
+      .select("id", { count: "exact", head: true })
+      .eq("flow_id", flowId);
+    const { count } = await (completedOnly ? query.eq("status", "completed") : query);
+    return count ?? 0;
+  };
+  const flows = await Promise.all(
+    ((flowRows ?? []) as FlowRow[]).map(async (row): Promise<FlowSummary> => {
+      const [started, completed] = await Promise.all([runCount(row.id, false), runCount(row.id, true)]);
+      return {
+        ...row,
+        media_thumbnail_url: cover(row),
+        started,
+        completed,
+      };
+    })
+  );
+
+  const replies = sortReplies([
+    ...((automationRows ?? []) as ReelAutomation[]).map((row) => ({
+      kind: "comment" as const,
+      row: { ...row, media_thumbnail_url: cover(row) },
+    })),
+    ...((dmAutomationRows ?? []) as DmAutomation[]).map((row) => ({ kind: "dm" as const, row })),
+    ...((ytAutomationRows ?? []) as YouTubeAutomation[]).map((row) => ({ kind: "youtube" as const, row })),
+    ...flows.map((row) => ({ kind: "flow" as const, row })),
+  ]);
+  const activity = buildActivity({
+    comments: (eventRows ?? []) as AutomationEvent[],
+    dms: (dmEventRows ?? []) as DmAutomationEvent[],
+    youtube: (ytEventRows ?? []) as YouTubeAutomationEvent[],
+    runs: (runRows ?? []) as unknown as FlowRunSummary[],
+  });
 
   const connected = Boolean(profile?.ig_user_id) && profile?.ig_token_status !== "invalid";
   const needsReconnect = connected && !profile?.webhook_subscribed_at;
-
-  const ytAutomations = (ytAutomationRows ?? []) as YouTubeAutomation[];
-  const ytEvents = (ytEventRows ?? []) as YouTubeAutomationEvent[];
   const ytConnected = Boolean(ytConnection) && ytConnection?.token_status !== "invalid";
   // Comment replies need the youtube.force-ssl scope; channels connected before
   // this feature only granted the upload/readonly scopes and must reconnect.
   const ytNeedsReconnect =
     ytConnected && !(ytConnection?.scopes ?? "").includes("youtube.force-ssl");
-
-  const igStatus = !connected ? "disconnected" : needsReconnect ? "warning" : "connected";
-  const ytStatus = !ytConnected ? "disconnected" : ytNeedsReconnect ? "warning" : "connected";
 
   const igBanner = !connected ? (
     <Notice>
@@ -209,152 +239,32 @@ export default async function AutomationsPage() {
     </Notice>
   ) : null;
 
-  // ── Instagram: comment-triggered auto-reply ──────────────────────────────
-  const igCommentsPanel = (
-    <div className="space-y-5">
-      <SectionIntro title={dict.ig.commentsTitle}>{dict.ig.commentsDesc}</SectionIntro>
-
-      <div data-tour="automation-form">
-        <AutomationForm
-          action={createAutomation}
-          automatedMediaIds={automations.map((a) => a.ig_media_id)}
-        />
-      </div>
-
-      {automations.length === 0 ? (
-        <EmptyState>{dict.ig.commentsEmpty}</EmptyState>
-      ) : (
-        <div data-tour="automation-cards" className="stagger grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {automations.map((automation) => (
-            <AutomationCard
-              key={automation.id}
-              automation={automation}
-              updateAction={updateAutomation}
-              toggleActiveAction={toggleAutomationActive}
-              deleteAction={deleteAutomation}
-            />
-          ))}
-        </div>
-      )}
-
-      <div data-tour="activity-log" className="space-y-2">
-        <h3 className="text-sm font-semibold uppercase tracking-wide text-subtle">
-          {dict.ig.activity}
-        </h3>
-        <EventLog events={events} />
-      </div>
-    </div>
-  );
-
-  // ── Instagram: DM-keyword auto-reply ─────────────────────────────────────
-  const igDmsPanel = (
-    <div className="space-y-5">
-      <SectionIntro title={dict.ig.dmsTitle}>{dict.ig.dmsDesc}</SectionIntro>
-
-      {connected ? (
-        <DmDiagnostics
-          subscribedAt={profile?.webhook_subscribed_at ?? null}
-          resubscribeAction={resubscribeWebhooks}
-        />
-      ) : null}
-
-      <DmAutomationForm action={createDmAutomation} />
-
-      {dmAutomations.length === 0 ? (
-        <EmptyState>{dict.ig.dmsEmpty}</EmptyState>
-      ) : (
-        <div className="stagger grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {dmAutomations.map((automation) => (
-            <DmAutomationCard
-              key={automation.id}
-              automation={automation}
-              updateAction={updateDmAutomation}
-              toggleActiveAction={toggleDmAutomationActive}
-              deleteAction={deleteDmAutomation}
-            />
-          ))}
-        </div>
-      )}
-
-      <div className="space-y-2">
-        <h3 className="text-sm font-semibold uppercase tracking-wide text-subtle">
-          {dict.ig.dmActivity}
-        </h3>
-        <DmEventLog events={dmEvents} />
-      </div>
-    </div>
-  );
-
-  // ── YouTube: comment-triggered public reply ──────────────────────────────
-  const youtubePanel = (
-    <div className="space-y-5">
-      <SectionIntro title={dict.youtube.title}>{dict.youtube.desc}</SectionIntro>
-
-      {ytConnected ? (
-        <>
-          <YouTubeAutomationForm action={createYouTubeAutomation} />
-
-          {ytAutomations.length === 0 ? (
-            <EmptyState>{dict.youtube.empty}</EmptyState>
-          ) : (
-            <div className="stagger grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-              {ytAutomations.map((automation) => (
-                <YouTubeAutomationCard
-                  key={automation.id}
-                  automation={automation}
-                  updateAction={updateYouTubeAutomation}
-                  toggleActiveAction={toggleYouTubeAutomationActive}
-                  deleteAction={deleteYouTubeAutomation}
-                />
-              ))}
-            </div>
-          )}
-
-          <div className="space-y-2">
-            <h3 className="text-sm font-semibold uppercase tracking-wide text-subtle">
-              {dict.youtube.activity}
-            </h3>
-            <YouTubeEventLog events={ytEvents} />
-          </div>
-        </>
-      ) : null}
-    </div>
-  );
-
   return (
-    <div className="space-y-6">
-      <div className="space-y-1">
-        <div className="flex items-center gap-2">
-          <h1 className="text-2xl sm:text-3xl font-semibold text-foreground">{dict.page.title}</h1>
-          <PageTourButton page="automations" />
-        </div>
-        <p className="text-sm text-muted-foreground">{dict.page.subtitle}</p>
-      </div>
-
-      <Link
-        href="/dashboard/automations/flows"
-        className="flex items-center gap-4 rounded-xl border border-border bg-card p-4 transition hover:border-accent-brand"
-      >
-        <Workflow className="size-6 shrink-0 text-accent-brand" />
-        <span className="min-w-0 flex-1">
-          <span className="block font-semibold">{fullDict.flows.promoTitle}</span>
-          <span className="block text-sm text-muted-foreground">{fullDict.flows.promoDesc}</span>
-        </span>
-        <span className="hidden items-center gap-1.5 text-sm font-medium text-accent-brand sm:flex">
-          {fullDict.flows.promoOpen}
-          <ArrowRight className="size-4 rtl:rotate-180" />
-        </span>
-      </Link>
-
-      <AutomationsTabs
-        igStatus={igStatus}
-        ytStatus={ytStatus}
-        igBanner={igBanner}
-        igComments={igCommentsPanel}
-        igDms={igDmsPanel}
-        ytBanner={ytBanner}
-        youtube={youtubePanel}
+    <ReplyLanguageProvider
+      initial={resolveReplyLocale(cookieStore.get(REPLY_LOCALE_COOKIE)?.value, locale)}
+    >
+      <AutoReplyHome
+        replies={replies}
+        activity={activity}
+        contacts={((contactRows ?? []) as FlowContact[]).slice(0, CONTACTS_SHOWN)}
+        contactsLimited={(contactRows ?? []).length > CONTACTS_SHOWN}
+        files={(fileRows ?? []) as FlowFile[]}
+        notices={
+          <>
+            {igBanner}
+            {ytAutomationRows?.length ? ytBanner : null}
+          </>
+        }
+        youtubeNotice={ytBanner}
+        diagnostics={
+          connected ? (
+            <DmDiagnostics
+              subscribedAt={profile?.webhook_subscribed_at ?? null}
+              resubscribeAction={resubscribeWebhooks}
+            />
+          ) : null
+        }
       />
-    </div>
+    </ReplyLanguageProvider>
   );
 }
