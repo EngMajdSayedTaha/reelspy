@@ -25,6 +25,8 @@ const en = {
       back: "Back",
       simpleTitle: "Quick reply",
       flowTitle: "Full conversation",
+      reelDesc: "Which reel is it for? Each reel can have its own flow.",
+      createFlow: "Create flow",
       flowDesc: "A flow you can change step by step: follow check, questions, files, emails and more.",
       kinds: {
         comment: { name: "Instagram comment", desc: "Reply publicly and send a DM." },
@@ -52,6 +54,9 @@ const en = {
       viewOnYouTube: "View on YouTube",
       convert: "Turn into a flow",
       duplicate: "Duplicate",
+      copyToReel: "Copy to another reel",
+      copyTitle: "Which reel is the copy for?",
+      copy: "Copy",
       create: "Create reply",
       editTitle: "Edit reply",
       saved: "Saved",
@@ -139,6 +144,9 @@ const en = {
     },
     form: {
       reelLabel: "Reel",
+      anyReel: "Any reel",
+      anyReelHint: "Works on every reel. If a reel has its own reply to the same word, that one goes out.",
+      reelInUse: (names: string) => `Already on this reel: ${names}. Give this one a different keyword.`,
       refreshTitle:
         "Pull your latest reels from Instagram — use this if a reel you just posted isn't listed yet.",
       refreshSyncing: "Syncing…",
@@ -293,6 +301,8 @@ export const automationsAr: AutomationsDict = {
       back: "رجوع",
       simpleTitle: "رد سريع",
       flowTitle: "محادثة كاملة",
+      reelDesc: "لأي ريل هذا الفلو؟ يمكن أن يكون لكل ريل فلو خاص به.",
+      createFlow: "إنشاء الفلو",
       flowDesc: "فلو تعدّله خطوة بخطوة: تحقق من المتابعة، أسئلة، ملفات، إيميلات وغيرها.",
       kinds: {
         comment: { name: "تعليق إنستغرام", desc: "رد علني ورسالة خاصة." },
@@ -320,6 +330,9 @@ export const automationsAr: AutomationsDict = {
       viewOnYouTube: "عرض على يوتيوب",
       convert: "حوّله إلى فلو",
       duplicate: "نسخ",
+      copyToReel: "انسخه لريل آخر",
+      copyTitle: "لأي ريل هذه النسخة؟",
+      copy: "انسخ",
       create: "إنشاء الرد",
       editTitle: "تعديل الرد",
       saved: "تم الحفظ",
@@ -407,6 +420,9 @@ export const automationsAr: AutomationsDict = {
     },
     form: {
       reelLabel: "الريل",
+      anyReel: "أي ريل",
+      anyReelHint: "يعمل على كل الريلز. وإن كان لريل رد خاص على الكلمة نفسها، يُرسل الرد الخاص.",
+      reelInUse: (names: string) => `على هذا الريل الآن: ${names}. اختر كلمة مفتاحية مختلفة.`,
       refreshTitle: "اسحب أحدث الريلز من إنستغرام — استخدم هذا إذا لم يظهر ريل نشرته للتو.",
       refreshSyncing: "جارٍ المزامنة…",
       refresh: "تحديث",

@@ -19,9 +19,10 @@ import {
   duplicateFlow,
   setFlowActive,
 } from "@/app/dashboard/automations/flows/actions";
-import { EditReplyDialog } from "@/components/automations/ReplyDialog";
+import type { ReelUse } from "@/components/automations/ReelPicker";
+import { CopyFlowDialog, EditReplyDialog } from "@/components/automations/ReplyDialog";
 import { ReelThumb } from "@/components/automations/ReelThumb";
-import { KIND_ICONS, replyTitle, type ReplyItem } from "@/components/automations/reply-items";
+import { KIND_ICONS, flowSource, replyTitle, type ReplyItem } from "@/components/automations/reply-items";
 import { useFlowAction } from "@/components/flows/useFlowAction";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -54,13 +55,14 @@ function idForm(id: string, extra: Record<string, string> = {}): FormData {
   return data;
 }
 
-export function ReplyRow({ item }: { item: ReplyItem }) {
+export function ReplyRow({ item, reelUse }: { item: ReplyItem; reelUse: ReelUse }) {
   const fullDict = useDict();
   const dict = fullDict.automations.row;
   const router = useRouter();
   const confirm = useConfirm();
   const flowAction = useFlowAction();
   const [editing, setEditing] = useState(false);
+  const [copying, setCopying] = useState(false);
   const [pending, startTransition] = useTransition();
   const [active, setActive] = useOptimistic(item.row.is_active);
 
@@ -144,11 +146,15 @@ export function ReplyRow({ item }: { item: ReplyItem }) {
           </button>
         )}
         <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-          <span className="inline-flex items-center gap-1">
-            <Icon className="size-3.5" aria-hidden />
-            {item.kind === "flow"
-              ? `${dict.kind.flow} · ${fullDict.flows.trigger.type[item.row.trigger_type]}`
-              : dict.kind[item.kind]}
+          <span className="inline-flex min-w-0 items-center gap-1">
+            <Icon className="size-3.5 shrink-0" aria-hidden />
+            <span className="shrink-0">{dict.kind[item.kind]}</span>
+            {item.kind === "flow" ? (
+              <>
+                <span aria-hidden>·</span>
+                <bdi className="max-w-44 truncate sm:max-w-72">{flowSource(item.row, fullDict)}</bdi>
+              </>
+            ) : null}
           </span>
           {row.match_mode === "any" ? (
             <Badge>{dict.anything}</Badge>
@@ -215,9 +221,15 @@ export function ReplyRow({ item }: { item: ReplyItem }) {
             </DropdownMenuItem>
           ) : null}
           {item.kind === "flow" ? (
-            <DropdownMenuItem onSelect={() => flowAction.run(row.id, () => duplicateFlow(row.id))}>
+            <DropdownMenuItem
+              onSelect={() =>
+                item.row.trigger_type === "comment"
+                  ? setCopying(true)
+                  : flowAction.run(row.id, () => duplicateFlow(row.id))
+              }
+            >
               <Copy />
-              {dict.duplicate}
+              {item.row.trigger_type === "comment" ? dict.copyToReel : dict.duplicate}
             </DropdownMenuItem>
           ) : null}
           <DropdownMenuSeparator />
@@ -227,7 +239,15 @@ export function ReplyRow({ item }: { item: ReplyItem }) {
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      {item.kind === "flow" ? null : (
+      {item.kind === "flow" ? (
+        <CopyFlowDialog
+          flowId={row.id}
+          name={title}
+          reelUse={reelUse}
+          open={copying}
+          onOpenChange={setCopying}
+        />
+      ) : (
         <EditReplyDialog item={item} title={title} open={editing} onOpenChange={setEditing} />
       )}
     </li>

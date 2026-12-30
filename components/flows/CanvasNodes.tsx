@@ -2,6 +2,7 @@
 
 import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
 import { AlertCircle, AlertTriangle, ExternalLink, Zap } from "lucide-react";
+import { ReelThumb } from "@/components/automations/ReelThumb";
 import { cn } from "@/lib/utils";
 import { useDict } from "@/lib/i18n/I18nProvider";
 import { nodeExits, type FlowNode, type FlowTrigger } from "@/lib/flows/definition";
@@ -90,15 +91,18 @@ export function TriggerNode({ data, selected }: NodeProps<TriggerCanvasNode>) {
       <p dir="auto" className="px-3 pt-1.5 text-sm font-medium">
         {dict.trigger.type[trigger.type]}
       </p>
-      <p dir="auto" className="line-clamp-2 break-words px-3 pb-2.5 pt-0.5 text-xs text-muted-foreground">
+      <p dir="auto" className="truncate px-3 pt-0.5 text-xs text-muted-foreground">
         {trigger.matchMode === "any" ? dict.trigger.mode.any : trigger.keywords.join("، ")}
-        {trigger.type === "comment" ? (
-          <>
-            <br />
-            {trigger.mediaId ? trigger.mediaCaption || dict.trigger.noCaption : dict.trigger.anyReel}
-          </>
-        ) : null}
       </p>
+      {trigger.type === "comment" ? (
+        <div className="flex items-center gap-2 px-3 pt-1.5 text-xs text-muted-foreground">
+          {trigger.mediaId ? <ReelThumb src={trigger.mediaThumbnail} className="h-10 w-8 rounded" /> : null}
+          <span dir="auto" className="line-clamp-2 min-w-0 break-words">
+            {trigger.mediaId ? trigger.mediaCaption || dict.trigger.noCaption : dict.trigger.anyReel}
+          </span>
+        </div>
+      ) : null}
+      <div className="pb-2.5" />
       <div className="relative border-t border-border px-3 py-1.5 text-end text-xs text-muted-foreground">
         <span dir="auto">{dict.builder.start}</span>
         <Handle type="source" id="next" position={Position.Right} className={HANDLE} />

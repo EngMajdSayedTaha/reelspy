@@ -7,7 +7,7 @@ import { EmptyState } from "@/components/automations/EmptyState";
 import { FilterChips } from "@/components/automations/FilterChips";
 import { NewReplyDialog } from "@/components/automations/ReplyDialog";
 import { ReplyRow } from "@/components/automations/ReplyRow";
-import type { ReplyItem } from "@/components/automations/reply-items";
+import { reelUseOf, type ReplyItem } from "@/components/automations/reply-items";
 import { ContactsPanel } from "@/components/flows/ContactsPanel";
 import { FilesPanel } from "@/components/flows/FilesPanel";
 import { LocaleDirection } from "@/components/flows/LocaleDirection";
@@ -40,7 +40,8 @@ export function AutoReplyHome({
   youtubeNotice: ReactNode;
   diagnostics: ReactNode;
 }) {
-  const dict = useDict().automations;
+  const fullDict = useDict();
+  const dict = fullDict.automations;
   const [creating, setCreating] = useState(false);
   const [filter, setFilter] = useState<ReplyItem["kind"] | "all">("all");
 
@@ -52,6 +53,13 @@ export function AutoReplyHome({
   // Deleting the last one of a kind takes its filter away too.
   const current = present.some((option) => option.value === filter) ? filter : "all";
   const shown = current === "all" ? replies : replies.filter((reply) => reply.kind === current);
+
+  const quickReplies = replies.flatMap((reply) => (reply.kind === "comment" ? [reply.row] : []));
+  const reelUse = reelUseOf(
+    replies.flatMap((reply) => (reply.kind === "flow" ? [reply.row] : [])),
+    quickReplies,
+    fullDict
+  );
 
   const newButton = (
     <Button
@@ -107,7 +115,7 @@ export function AutoReplyHome({
                 ) : null}
                 <ul data-tour="automation-cards" className="space-y-2">
                   {shown.map((reply) => (
-                    <ReplyRow key={`${reply.kind}:${reply.row.id}`} item={reply} />
+                    <ReplyRow key={`${reply.kind}:${reply.row.id}`} item={reply} reelUse={reelUse} />
                   ))}
                 </ul>
               </>
@@ -133,7 +141,8 @@ export function AutoReplyHome({
         <NewReplyDialog
           open={creating}
           onOpenChange={setCreating}
-          automatedMediaIds={replies.flatMap((r) => (r.kind === "comment" ? [r.row.ig_media_id] : []))}
+          automatedMediaIds={quickReplies.map((reply) => reply.ig_media_id)}
+          reelUse={reelUse}
           youtubeNotice={youtubeNotice}
         />
       </div>

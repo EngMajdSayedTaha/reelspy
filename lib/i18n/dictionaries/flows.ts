@@ -47,10 +47,7 @@ const en = {
         dm: "Someone sends a DM",
         story_reply: "Someone replies to a story",
       },
-      reel: "Reel",
       anyReel: "Any reel",
-      loadingReels: "Loading reels…",
-      reelsFailed: "Couldn't load your reels.",
       noCaption: "(no caption)",
       match: "Responds to",
       mode: {
@@ -295,10 +292,7 @@ const ar: typeof en = {
         dm: "يرسل أحد رسالة خاصة",
         story_reply: "يرد أحد على ستوري",
       },
-      reel: "الريل",
       anyReel: "أي ريل",
-      loadingReels: "جاري تحميل الريلز…",
-      reelsFailed: "تعذر تحميل الريلز.",
       noCaption: "(بدون وصف)",
       match: "يستجيب إلى",
       mode: {

@@ -150,13 +150,28 @@ export const definitionSchema = z.object({
 });
 export type FlowDefinition = z.infer<typeof definitionSchema>;
 
-export const triggerSchema = z.object({
-  type: z.enum(["comment", "dm", "story_reply"]),
-  /** Comment trigger only; null means any reel. */
+/** The reel a flow answers on. Comment trigger only; a null id means any reel. */
+export const mediaSchema = z.object({
   mediaId: z.string().max(100).nullable(),
   mediaCaption: z.string().max(300).nullable(),
   mediaPermalink: z.string().max(2000).nullable(),
   mediaThumbnail: z.string().max(4000).nullable(),
+});
+export type FlowMedia = z.infer<typeof mediaSchema>;
+
+export function mediaOf(
+  reel: { id: string; caption?: string; permalink?: string; thumbnail_url?: string; media_url?: string } | null
+): FlowMedia {
+  return {
+    mediaId: reel?.id ?? null,
+    mediaCaption: reel?.caption?.slice(0, 300) ?? null,
+    mediaPermalink: reel?.permalink ?? null,
+    mediaThumbnail: reel?.thumbnail_url ?? reel?.media_url ?? null,
+  };
+}
+
+export const triggerSchema = mediaSchema.extend({
+  type: z.enum(["comment", "dm", "story_reply"]),
   keywords: z.array(z.string().trim().toLowerCase().min(1).max(60)).max(20),
   matchMode: z.enum(["contains", "exact", "any"]),
   publicReplies: z.array(z.string().max(MAX_PUBLIC_REPLY_LENGTH)).max(MAX_PUBLIC_REPLIES),

@@ -16,6 +16,7 @@ import {
 import { AlertCircle, AlertTriangle, ArrowLeft, CheckCircle2, Loader2, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { saveFlow, setFlowActive } from "@/app/dashboard/automations/flows/actions";
+import type { ReelUse } from "@/components/automations/ReelPicker";
 import { ReplyLanguagePicker, useReplyLanguage } from "@/components/automations/ReplyLanguage";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -64,10 +65,12 @@ export function FlowBuilder({
   flow,
   initialFiles,
   profileUrl,
+  reelUse,
 }: {
   flow: FlowRow;
   initialFiles: FlowFile[];
   profileUrl: string;
+  reelUse: ReelUse;
 }) {
   const fullDict = useDict();
   const dict = fullDict.flows;
@@ -472,6 +475,7 @@ export function FlowBuilder({
               ) : (
                 <TriggerPanel
                   trigger={trigger}
+                  reelUse={reelUse}
                   onChange={(next) => {
                     setTrigger(next);
                     setDirty(true);

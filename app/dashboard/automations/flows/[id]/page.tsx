@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
+import { reelUseOf } from "@/components/automations/reply-items";
 import { ReplyLanguageProvider } from "@/components/automations/ReplyLanguage";
 import { FlowBuilder } from "@/components/flows/FlowBuilder";
 import { RunLog, type RunWithDetails } from "@/components/flows/RunLog";
@@ -20,13 +21,14 @@ export default async function FlowPage({ params }: { params: Promise<{ id: strin
   const supabase = await createClient();
   const cookieStore = await cookies();
   const { locale } = parsePrefs(cookieStore.get(PREFS_COOKIE)?.value);
-  const dict = getDictionary(locale).flows;
+  const fullDict = getDictionary(locale);
+  const dict = fullDict.flows;
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
-  const [{ data: flow, error }, { data: files }, { data: runRows }, profileUrl] = await Promise.all([
+  const [{ data: flow, error }, { data: files }, { data: runRows }, { data: otherFlows }, { data: quickReplies }, profileUrl] = await Promise.all([
     supabase.from("flows").select("*").eq("id", id).eq("user_id", user.id).maybeSingle<FlowRow>(),
     supabase
       .from("flow_files")
@@ -40,6 +42,13 @@ export default async function FlowPage({ params }: { params: Promise<{ id: strin
       .eq("user_id", user.id)
       .order("created_at", { ascending: false })
       .limit(RUNS_SHOWN),
+    supabase
+      .from("flows")
+      .select("name, ig_media_id")
+      .eq("user_id", user.id)
+      .neq("id", id)
+      .not("ig_media_id", "is", null),
+    supabase.from("reel_automations").select("ig_media_id").eq("user_id", user.id),
     instagramProfileUrl(createAdminClient(), user.id),
   ]);
   if (error) throw new Error(error.message);
@@ -68,6 +77,7 @@ export default async function FlowPage({ params }: { params: Promise<{ id: strin
           flow={flow}
           initialFiles={(files ?? []) as FlowFile[]}
           profileUrl={profileUrl}
+          reelUse={reelUseOf(otherFlows ?? [], quickReplies ?? [], fullDict)}
         />
       </ReplyLanguageProvider>
       <section className="space-y-3">

@@ -9,12 +9,13 @@ import { REPLY_LOCALE_COOKIE, resolveReplyLocale } from "@/lib/auto-reply/reply-
 import { isAdminUser } from "@/lib/billing/admin";
 import { limitOf, withinLimitOf } from "@/lib/billing/entitlements";
 import { resolveUserEntitlements } from "@/lib/billing/resolve";
-import { definitionSchema, parseDefinition, triggerSchema } from "@/lib/flows/definition";
+import { definitionSchema, mediaSchema, parseDefinition, triggerSchema, type FlowMedia } from "@/lib/flows/definition";
 import { instagramProfileUrl } from "@/lib/flows/queries";
 import { TEMPLATE_IDS, buildTemplate, fromAutomation } from "@/lib/flows/templates";
 import {
   FLOW_FILES_BUCKET,
   MAX_FLOW_FILE_BYTES,
+  mediaToRow,
   triggerFromRow,
   triggerToRow,
   type FlowFile,
@@ -110,14 +111,19 @@ async function ownFlow(ctx: Context, userId: string, id: unknown): Promise<FlowR
   return data;
 }
 
-export async function createFlow(template: string): Promise<{ id: string } | Failure> {
+export async function createFlow(
+  template: string,
+  reel: FlowMedia
+): Promise<{ id: string } | Failure> {
   const ctx = await context();
   if (!ctx.user) return { error: ctx.dict.errors.unauthorized };
   const id = z.enum(TEMPLATE_IDS).safeParse(template);
-  if (!id.success) return { error: ctx.dict.errors.invalid };
+  const media = mediaSchema.safeParse(reel);
+  if (!id.success || !media.success) return { error: ctx.dict.errors.invalid };
   const profileUrl = await instagramProfileUrl(ctx.admin, ctx.user.id);
   return insertFlow(ctx, ctx.user.id, {
     name: ctx.dict.templates[id.data].name,
+    ...mediaToRow(media.data),
     definition: buildTemplate(id.data, ctx.replyTexts, profileUrl),
   });
 }
@@ -142,14 +148,25 @@ export async function convertAutomation(automationId: string): Promise<{ id: str
   });
 }
 
-export async function duplicateFlow(flowId: string): Promise<{ id: string } | Failure> {
+/** `reel` puts the copy of a comment flow on another reel. */
+export async function duplicateFlow(
+  flowId: string,
+  reel?: FlowMedia
+): Promise<{ id: string } | Failure> {
   const ctx = await context();
   if (!ctx.user) return { error: ctx.dict.errors.unauthorized };
   const flow = await ownFlow(ctx, ctx.user.id, flowId);
   if (!flow) return { error: ctx.dict.errors.notFound };
+  const media = mediaSchema.optional().safeParse(reel);
+  if (!media.success) return { error: ctx.dict.errors.invalid };
+  const trigger = { ...triggerFromRow(flow), ...media.data };
   return insertFlow(ctx, ctx.user.id, {
-    name: `${flow.name} (${ctx.dict.list.copySuffix})`.slice(0, 120),
-    ...triggerToRow(triggerFromRow(flow)),
+    // On another reel, the reel already tells the two apart.
+    name:
+      trigger.mediaId !== flow.ig_media_id
+        ? flow.name
+        : `${flow.name} (${ctx.dict.list.copySuffix})`.slice(0, 120),
+    ...triggerToRow(trigger),
     definition: flow.definition,
   });
 }

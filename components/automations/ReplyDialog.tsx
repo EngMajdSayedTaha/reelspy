@@ -5,18 +5,19 @@ import {
   ArrowLeft,
   Gift,
   ListTree,
-  Loader2,
   Mail,
   Plus,
   UserCheck,
   type LucideIcon,
 } from "lucide-react";
-import { createFlow } from "@/app/dashboard/automations/flows/actions";
+import { createFlow, duplicateFlow } from "@/app/dashboard/automations/flows/actions";
 import { CommentReplyForm } from "@/components/automations/CommentReplyForm";
 import { DmReplyForm } from "@/components/automations/DmReplyForm";
 import { KIND_ICONS, type ReplyItem } from "@/components/automations/reply-items";
+import type { ReelUse } from "@/components/automations/ReelPicker";
 import { ReplyLanguagePicker } from "@/components/automations/ReplyLanguage";
 import { YouTubeReplyForm } from "@/components/automations/YouTubeReplyForm";
+import { FlowReelForm } from "@/components/flows/FlowReelForm";
 import { useFlowAction } from "@/components/flows/useFlowAction";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -37,6 +38,7 @@ const TEMPLATE_ICONS: Record<TemplateId, LucideIcon> = {
 
 type FormOptions = {
   automatedMediaIds: string[];
+  reelUse: ReelUse;
   /** Why YouTube can't reply yet, if it can't. */
   youtubeNotice: ReactNode;
 };
@@ -49,30 +51,45 @@ export function NewReplyDialog({
   onOpenChange,
   ...options
 }: FormOptions & { open: boolean; onOpenChange: (open: boolean) => void }) {
-  const dict = useDict().automations.newReply;
+  const fullDict = useDict();
+  const dict = fullDict.automations.newReply;
   const [kind, setKind] = useState<SimpleKind | null>(null);
+  const [template, setTemplate] = useState<TemplateId | null>(null);
+  const { run, pending } = useFlowAction();
 
+  const back = () => {
+    setKind(null);
+    setTemplate(null);
+  };
   const change = (next: boolean) => {
     onOpenChange(next);
-    if (!next) setKind(null);
+    if (!next) back();
   };
   const props = { onDone: () => change(false), onCancel: () => change(false) };
 
   return (
     <Dialog open={open} onOpenChange={change}>
       <DialogContent
-        title={kind ? dict.kinds[kind].name : dict.title}
-        description={kind ? dict.kinds[kind].desc : dict.desc}
+        title={kind ? dict.kinds[kind].name : template ? fullDict.flows.templates[template].name : dict.title}
+        description={kind ? dict.kinds[kind].desc : template ? dict.reelDesc : dict.desc}
         className="max-w-2xl"
         onInteractOutside={kind ? keepOpen : undefined}
       >
-        {kind ? (
+        {kind || template ? (
           <div className="space-y-4">
-            <Button type="button" variant="ghost" size="sm" className="-ms-2" onClick={() => setKind(null)}>
+            <Button type="button" variant="ghost" size="sm" className="-ms-2" onClick={back} disabled={pending}>
               <ArrowLeft className="rtl:rotate-180" />
               {dict.back}
             </Button>
-            {kind === "comment" ? (
+            {template ? (
+              <FlowReelForm
+                use={options.reelUse}
+                submitLabel={dict.createFlow}
+                pending={pending}
+                onSubmit={(reel) => run(template, () => createFlow(template, reel))}
+                onCancel={() => change(false)}
+              />
+            ) : kind === "comment" ? (
               <CommentReplyForm automatedMediaIds={options.automatedMediaIds} {...props} />
             ) : kind === "dm" ? (
               <DmReplyForm {...props} />
@@ -81,17 +98,22 @@ export function NewReplyDialog({
             )}
           </div>
         ) : (
-          <KindPicker onPick={setKind} />
+          <KindPicker onPick={setKind} onPickTemplate={setTemplate} />
         )}
       </DialogContent>
     </Dialog>
   );
 }
 
-function KindPicker({ onPick }: { onPick: (kind: SimpleKind) => void }) {
+function KindPicker({
+  onPick,
+  onPickTemplate,
+}: {
+  onPick: (kind: SimpleKind) => void;
+  onPickTemplate: (template: TemplateId) => void;
+}) {
   const fullDict = useDict();
   const dict = fullDict.automations.newReply;
-  const { run, pending, busy } = useFlowAction();
 
   return (
     <div className="space-y-5">
@@ -106,7 +128,6 @@ function KindPicker({ onPick }: { onPick: (kind: SimpleKind) => void }) {
               className="sm:flex-col sm:gap-2"
               name={dict.kinds[kind].name}
               desc={dict.kinds[kind].desc}
-              disabled={pending}
               onClick={() => onPick(kind)}
             />
           ))}
@@ -123,11 +144,9 @@ function KindPicker({ onPick }: { onPick: (kind: SimpleKind) => void }) {
               key={id}
               icon={TEMPLATE_ICONS[id]}
               className="sm:last:odd:col-span-2"
-              busy={busy === id}
               name={fullDict.flows.templates[id].name}
               desc={fullDict.flows.templates[id].desc}
-              disabled={pending}
-              onClick={() => run(id, () => createFlow(id))}
+              onClick={() => onPickTemplate(id)}
             />
           ))}
         </div>
@@ -137,41 +156,65 @@ function KindPicker({ onPick }: { onPick: (kind: SimpleKind) => void }) {
 }
 
 function Choice({
-  icon,
+  icon: Icon,
   name,
   desc,
-  busy,
-  disabled,
   className,
   onClick,
 }: {
   icon: LucideIcon;
   name: string;
   desc: string;
-  busy?: boolean;
-  disabled: boolean;
   className?: string;
   onClick: () => void;
 }) {
-  const Icon = busy ? Loader2 : icon;
   return (
     <button
       type="button"
-      disabled={disabled}
       onClick={onClick}
       className={cn(
-        "flex items-start gap-3 rounded-xl border border-border p-3 text-start transition outline-none hover:border-accent-brand hover:bg-accent-brand/5 focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-60",
+        "flex items-start gap-3 rounded-xl border border-border p-3 text-start transition outline-none hover:border-accent-brand hover:bg-accent-brand/5 focus-visible:ring-3 focus-visible:ring-ring/50",
         className
       )}
     >
       <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent-brand/10">
-        <Icon className={`size-4.5 text-accent-brand ${busy ? "animate-spin" : ""}`} aria-hidden />
+        <Icon className="size-4.5 text-accent-brand" aria-hidden />
       </span>
       <span className="min-w-0">
         <span className="block text-sm font-medium">{name}</span>
         <span className="mt-0.5 block text-xs text-muted-foreground">{desc}</span>
       </span>
     </button>
+  );
+}
+
+export function CopyFlowDialog({
+  flowId,
+  name,
+  reelUse,
+  open,
+  onOpenChange,
+}: {
+  flowId: string;
+  name: string;
+  reelUse: ReelUse;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const dict = useDict().automations.row;
+  const { run, pending } = useFlowAction();
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent title={dict.copyTitle} description={name} className="max-w-2xl">
+        <FlowReelForm
+          use={reelUse}
+          submitLabel={dict.copy}
+          pending={pending}
+          onSubmit={(reel) => run(flowId, () => duplicateFlow(flowId, reel))}
+          onCancel={() => onOpenChange(false)}
+        />
+      </DialogContent>
+    </Dialog>
   );
 }
 

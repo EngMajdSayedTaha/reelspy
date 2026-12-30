@@ -1,5 +1,5 @@
 import type { MatchMode } from "@/lib/auto-reply/types";
-import type { FlowDefinition, FlowTrigger } from "./definition";
+import { mediaOf, type FlowDefinition, type FlowMedia, type FlowTrigger } from "./definition";
 
 export type FlowRow = {
   id: string;
@@ -102,14 +102,20 @@ export function triggerFromRow(row: FlowRow): FlowTrigger {
   };
 }
 
+export function mediaToRow(media: FlowMedia) {
+  return {
+    ig_media_id: media.mediaId,
+    media_caption: media.mediaCaption,
+    media_permalink: media.mediaPermalink,
+    media_thumbnail_url: media.mediaThumbnail,
+  };
+}
+
 export function triggerToRow(trigger: FlowTrigger) {
   const comment = trigger.type === "comment";
   return {
     trigger_type: trigger.type,
-    ig_media_id: comment ? trigger.mediaId : null,
-    media_caption: comment ? trigger.mediaCaption : null,
-    media_permalink: comment ? trigger.mediaPermalink : null,
-    media_thumbnail_url: comment ? trigger.mediaThumbnail : null,
+    ...mediaToRow(comment ? trigger : mediaOf(null)),
     keywords: trigger.matchMode === "any" ? [] : [...new Set(trigger.keywords)],
     match_mode: trigger.matchMode,
     public_reply_templates: comment ? trigger.publicReplies : [],
