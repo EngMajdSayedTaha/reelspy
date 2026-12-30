@@ -20,13 +20,14 @@
     "check:meta": "node scripts/check-meta-oauth.mjs",
     "check:schema": "node scripts/check-schema-drift.mjs",
     "prune:videos": "node scripts/prune-ig-videos.mjs",
-    "seed:plans":"node scripts/seed-plan-catalog.mjs",
+    "seed:plans": "node scripts/seed-plan-catalog.mjs",
     "stripe:forward": "node scripts/stripe-forward.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.100.1",
     "@supabase/ssr": "^0.10.3",
     "@supabase/supabase-js": "^2.107.0",
+    "@xyflow/react": "^13.1.0",
     "aws4fetch": "^1.0.20",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",

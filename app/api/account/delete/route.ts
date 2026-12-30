@@ -5,6 +5,7 @@ import { getIgCredentials } from "@/lib/instagram/token-store";
 import { deleteR2Object } from "@/lib/storage/r2";
 import { notifyAdmins } from "@/lib/notifications/notify";
 import { GRAPH_BASE } from "@/lib/meta/graph";
+import { FLOW_FILES_BUCKET } from "@/lib/flows/types";
 
 // POST /api/account/delete — PDPL right to erasure. Permanently deletes the
 // account and everything hanging off it. Order:
@@ -92,6 +93,18 @@ export async function POST(request: Request) {
     );
   } catch (err) {
     console.warn("[account/delete] R2 cleanup failed:", err instanceof Error ? err.message : err);
+  }
+
+  // Files uploaded for automation flows live in Supabase Storage — best-effort.
+  try {
+    const bucket = admin.storage.from(FLOW_FILES_BUCKET);
+    const { data: files } = await bucket.list(user.id, { limit: 1000 });
+    if (files?.length) {
+      const { error } = await bucket.remove(files.map((file) => `${user.id}/${file.name}`));
+      if (error) throw new Error(error.message);
+    }
+  } catch (err) {
+    console.warn("[account/delete] flow file cleanup failed:", err instanceof Error ? err.message : err);
   }
 
   // 3. Clear the instrumentation tables that don't cascade. app_events and

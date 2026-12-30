@@ -10,6 +10,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getIgCredentials, getPageCredentials } from "@/lib/instagram/token-store";
 import { graphBaseForAuthFlow } from "@/lib/meta/graph";
+import { findCommentFlows, startRun } from "@/lib/flows/engine";
 import { linkMessage, openFollowGate } from "./follow-gate";
 import { replyToComment, sendPrivateReply } from "./graph-calls";
 import { errorText, handleGraphFailure } from "./graph-failure";
@@ -31,21 +32,23 @@ const UNIQUE_VIOLATION = "23505";
 // failed history read only costs the variety, never the reply.
 async function choosePublicReply(
   admin: SupabaseClient,
-  automation: ReelAutomation
+  source: { user_id: string; id: string; public_reply_templates: string[] },
+  eventColumn: "automation_id" | "flow_id",
+  fallback: string
 ): Promise<string> {
   let recent: Array<string | null> = [];
-  if (cleanReplies(automation.public_reply_templates).length > 1) {
+  if (cleanReplies(source.public_reply_templates).length > 1) {
     const { data, error } = await admin
       .from("automation_events")
       .select("public_reply_text")
-      .eq("user_id", automation.user_id)
-      .eq("automation_id", automation.id)
+      .eq("user_id", source.user_id)
+      .eq(eventColumn, source.id)
       .order("created_at", { ascending: false })
       .limit(RECENT_REPLIES_LOOKBACK);
     if (error) console.error("Failed to read recent public replies", error.message);
     recent = (data ?? []).map((event: { public_reply_text: string | null }) => event.public_reply_text);
   }
-  return pickPublicReply(automation.public_reply_templates, recent, "Check your DMs 📩");
+  return pickPublicReply(source.public_reply_templates, recent, fallback);
 }
 
 export async function processCommentChange(
@@ -75,6 +78,10 @@ export async function processCommentChange(
   const mediaId = value.media?.id;
   if (!mediaId) return "skipped_invalid";
 
+  // A flow made for this reel wins, then the reel's simple automation, then a
+  // flow that covers every reel.
+  const flows = await findCommentFlows(admin, profile.id, mediaId, value.text);
+
   const { data: automation, error: automationError } = await admin
     .from("reel_automations")
     .select("*")
@@ -84,25 +91,34 @@ export async function processCommentChange(
     .maybeSingle<ReelAutomation>();
 
   if (automationError) throw new Error(automationError.message);
-  if (!automation) return "skipped_no_automation";
 
-  const matched = matchKeyword(value.text, automation.keywords, automation.match_mode);
+  const automationMatch = automation
+    ? matchKeyword(value.text, automation.keywords, automation.match_mode)
+    : null;
+  const flow = flows.forReel ?? (automationMatch ? null : flows.forAnyReel);
+  if (!flow && !automation) return "skipped_no_automation";
+  const matched = flow
+    ? matchKeyword(value.text, flow.keywords, flow.match_mode)
+    : automationMatch;
   if (!matched) return "skipped_no_match";
 
-  const publicReply = await choosePublicReply(admin, automation);
+  // A flow may have no public reply at all; a simple automation always has one.
+  const publicReply = flow
+    ? await choosePublicReply(admin, flow, "flow_id", "")
+    : await choosePublicReply(admin, automation!, "automation_id", "Check your DMs 📩");
 
   // Dedupe-as-lock: claim the comment before sending anything. The chosen reply
   // goes in with the claim, so comments arriving together see each other's pick.
   const { error: insertError } = await admin.from("automation_events").insert({
     user_id: profile.id,
-    automation_id: automation.id,
+    ...(flow ? { flow_id: flow.id } : { automation_id: automation!.id }),
     comment_id: value.id,
     ig_media_id: mediaId,
     comment_text: value.text?.slice(0, 500) ?? null,
     commenter_id: value.from?.id ?? null,
     commenter_username: value.from?.username ?? null,
     matched_keyword: matched,
-    public_reply_text: publicReply,
+    public_reply_text: publicReply || null,
   });
 
   if (insertError) {
@@ -116,7 +132,9 @@ export async function processCommentChange(
 
   // Step 1 — public reply (user token). A failure here does NOT block the DM —
   // the DM is the point of the feature.
-  if (credentials) {
+  if (!publicReply) {
+    update.public_reply_status = "skipped";
+  } else if (credentials) {
     try {
       await replyToComment(
         value.id,
@@ -135,18 +153,37 @@ export async function processCommentChange(
     update.public_reply_error = "Instagram not connected.";
   }
 
-  // Step 2 — private reply DM (page token). With the follow gate on, this DM
+  // Step 2 — the DM. A flow keeps its own run log; this row only says whether it
+  // got going.
+  if (flow) {
+    try {
+      const result = await startRun(admin, flow, {
+        senderId: value.from?.id ?? null,
+        username: value.from?.username ?? null,
+        commentId: value.id,
+        text: value.text ?? null,
+      });
+      update.dm_status = result.status === "failed" ? "failed" : "sent";
+      if (result.error) update.dm_error = result.error;
+    } catch (err) {
+      update.dm_status = "failed";
+      update.dm_error = errorText(err);
+    }
+    return finishEvent(admin, value.id, update);
+  }
+
+  // Private reply DM (page token). With the follow gate on, this DM
   // carries buttons instead of the link; follow-gate.ts delivers the link later.
   const page = await getPageCredentials(admin, profile.id).catch(() => null);
   if (page) {
     try {
-      if (automation.follow_gate) {
-        await openFollowGate(admin, page, automation, {
+      if (automation!.follow_gate) {
+        await openFollowGate(admin, page, automation!, {
           id: value.id,
           commenterId: value.from?.id ?? null,
         });
       } else {
-        await sendPrivateReply(page.pageId, value.id, linkMessage(automation), page.pageToken);
+        await sendPrivateReply(page.pageId, value.id, linkMessage(automation!), page.pageToken);
       }
       update.dm_status = "sent";
     } catch (err) {
@@ -159,12 +196,18 @@ export async function processCommentChange(
     update.dm_error = "No Facebook Page credentials — reconnect Instagram in Settings.";
   }
 
-  update.processed_at = new Date().toISOString();
+  return finishEvent(admin, value.id, update);
+}
 
+async function finishEvent(
+  admin: SupabaseClient,
+  commentId: string,
+  update: Record<string, unknown>
+): Promise<ProcessResult> {
   const { error: updateError } = await admin
     .from("automation_events")
-    .update(update)
-    .eq("comment_id", value.id);
+    .update({ ...update, processed_at: new Date().toISOString() })
+    .eq("comment_id", commentId);
 
   if (updateError) {
     console.error("Failed to record automation event result", updateError);

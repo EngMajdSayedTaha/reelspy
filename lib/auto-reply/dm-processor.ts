@@ -1,7 +1,8 @@
 // DM keyword automation pipeline — the direct-message counterpart of
 // processor.ts. Same guarantees: the unique message_id insert is the
 // idempotency lock, echo/self messages are filtered so the bot can never
-// answer itself, and story replies are deliberately skipped (out of scope).
+// answer itself. Flows (lib/flows) see every message first; story replies are
+// theirs alone.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
@@ -17,12 +18,18 @@ import {
   processTypedLinkRequest,
   type FollowGateResult,
 } from "./follow-gate";
+import {
+  continueFromMessage,
+  handleFlowTap,
+  startFromMessage,
+} from "@/lib/flows/engine";
 import { matchKeyword } from "./keyword-match";
 import { getIgUsernameById, sendDirectMessage } from "./graph-calls";
 import type { DmAutomation, MessagingWebhookEvent } from "./types";
 
 export type DmProcessResult =
   | "processed"
+  | "processed_by_flow"
   | "duplicate"
   | "skipped_echo"
   | "skipped_story_reply"
@@ -53,14 +60,12 @@ export async function processDirectMessage(
 
   // Echo events are the connected account's own outgoing messages — including
   // the bot's replies. Skipping them is what prevents reply loops.
-  if (message.is_echo) return "skipped_echo";
+  if (message.is_echo || message.is_deleted) return "skipped_echo";
   if (senderId === igAccountId) return "skipped_echo";
 
-  // Story replies arrive as DMs with reply_to.story — explicitly out of scope.
-  if (message.reply_to?.story) return "skipped_story_reply";
-
+  // Story replies arrive as DMs with reply_to.story.
+  const isStoryReply = Boolean(message.reply_to?.story);
   const text = message.text?.trim();
-  if (!text) return "skipped_no_match";
 
   const { data: profile, error: profileError } = await admin
     .from("profiles")
@@ -70,6 +75,25 @@ export async function processDirectMessage(
 
   if (profileError) throw new Error(profileError.message);
   if (!profile) return "skipped_no_automation";
+
+  const inbound = {
+    senderId,
+    eventId: message.mid,
+    timestamp: event.timestamp,
+    text: text ?? null,
+    isStoryReply,
+  };
+  const continued =
+    (await handleFlowTap(admin, profile.id, message.quick_reply?.payload, inbound)) ??
+    (await continueFromMessage(admin, profile.id, inbound));
+  if (continued) return "processed_by_flow";
+
+  if (isStoryReply) {
+    return (await startFromMessage(admin, profile.id, inbound))
+      ? "processed_by_flow"
+      : "skipped_story_reply";
+  }
+  if (!text) return "skipped_no_match";
 
   // Typed equivalent of the follow gate's button. Only claims the message when
   // this sender actually has a gated flow.
@@ -82,6 +106,8 @@ export async function processDirectMessage(
     });
     if (gated) return gated;
   }
+
+  if (await startFromMessage(admin, profile.id, inbound)) return "processed_by_flow";
 
   const { data: automations, error: automationError } = await admin
     .from("dm_automations")

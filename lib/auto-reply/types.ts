@@ -124,7 +124,11 @@ export type MessagingWebhookEvent = {
     text?: string;
     /** True for messages SENT BY the connected account (incl. our own bot replies). */
     is_echo?: boolean;
-    /** Present when the message is a reply to a story — deliberately not handled. */
+    /** The person unsent a message; carries the original mid and no content. */
+    is_deleted?: boolean;
+    /** Present when a quick-reply option was tapped. */
+    quick_reply?: { payload?: string };
+    /** Present when the message is a reply to a story — handled by flows only. */
     reply_to?: { story?: { id?: string; url?: string }; mid?: string };
     attachments?: Array<{ type?: string }>;
   };

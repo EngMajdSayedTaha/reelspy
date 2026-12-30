@@ -131,31 +131,44 @@ export type MessageButton =
   | { type: "web_url"; url: string; title: string }
   | { type: "postback"; payload: string; title: string };
 
-// Button-template message (1-3 buttons, text up to 640 chars). The recipient is
-// either an Instagram-scoped id (inside the 24-hour window) or a comment id,
+export type MessageRecipient = { id: string } | { comment_id: string };
+
+// Any message payload (text, quick replies, attachment, template). The recipient
+// is either an Instagram-scoped id (inside the 24-hour window) or a comment id,
 // which makes it a private reply and spends that comment's single DM.
 // recipientId in the result is the person's Instagram-scoped id.
-export async function sendButtonMessage(
+export async function sendInstagramMessage(
   pageId: string,
-  recipient: { id: string } | { comment_id: string },
-  text: string,
-  buttons: MessageButton[],
+  recipient: MessageRecipient,
+  message: Record<string, unknown>,
   pageToken: string
 ): Promise<{ messageId: string | null; recipientId: string | null }> {
   const json = await postJson<{ message_id?: string; recipient_id?: string }>(
     `${GRAPH_BASE}/${pageId}/messages`,
-    {
-      recipient,
-      message: {
-        attachment: {
-          type: "template",
-          payload: { template_type: "button", text, buttons },
-        },
-      },
-      access_token: pageToken,
-    }
+    { recipient, message, access_token: pageToken }
   );
   return { messageId: json.message_id ?? null, recipientId: json.recipient_id ?? null };
+}
+
+// Button-template message (1-3 buttons, text up to 640 chars).
+export async function sendButtonMessage(
+  pageId: string,
+  recipient: MessageRecipient,
+  text: string,
+  buttons: MessageButton[],
+  pageToken: string
+): Promise<{ messageId: string | null; recipientId: string | null }> {
+  return sendInstagramMessage(
+    pageId,
+    recipient,
+    {
+      attachment: {
+        type: "template",
+        payload: { template_type: "button", text, buttons },
+      },
+    },
+    pageToken
+  );
 }
 
 // Does this person follow the connected account? Uses the PAGE token. Throws
@@ -190,6 +203,27 @@ export async function getFollowStatus(
     follows: json.is_user_follow_business,
     username: typeof json.username === "string" ? json.username : null,
   };
+}
+
+// Display name and handle, for people who have messaged the account. Best effort.
+export async function getContactProfile(
+  igScopedId: string,
+  pageToken: string
+): Promise<{ name: string | null; username: string | null }> {
+  try {
+    const url = new URL(`${GRAPH_BASE}/${igScopedId}`);
+    url.searchParams.set("fields", "name,username");
+    url.searchParams.set("access_token", pageToken);
+    const response = await fetch(url, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(GRAPH_TIMEOUT_MS),
+    });
+    if (!response.ok) return { name: null, username: null };
+    const json = (await response.json()) as { name?: string; username?: string };
+    return { name: json.name || null, username: json.username || null };
+  } catch {
+    return { name: null, username: null };
+  }
 }
 
 // Best-effort username lookup for the event log (messaging webhooks only carry

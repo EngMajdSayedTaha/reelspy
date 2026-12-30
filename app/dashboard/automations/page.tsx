@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import Link from "next/link";
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, ArrowRight, Workflow } from "lucide-react";
 import { PREFS_COOKIE, parsePrefs } from "@/lib/prefs";
 import { getDictionary } from "@/lib/i18n/dictionaries";
 import { PageTourButton } from "@/components/tour/PageTourButton";
@@ -72,7 +72,8 @@ function EmptyState({ children }: { children: React.ReactNode }) {
 export default async function AutomationsPage() {
   const supabase = await createClient();
   const { locale } = parsePrefs((await cookies()).get(PREFS_COOKIE)?.value);
-  const dict = getDictionary(locale).automations;
+  const fullDict = getDictionary(locale);
+  const dict = fullDict.automations;
 
   const {
     data: { user },
@@ -329,6 +330,21 @@ export default async function AutomationsPage() {
         </div>
         <p className="text-sm text-muted-foreground">{dict.page.subtitle}</p>
       </div>
+
+      <Link
+        href="/dashboard/automations/flows"
+        className="flex items-center gap-4 rounded-xl border border-border bg-card p-4 transition hover:border-accent-brand"
+      >
+        <Workflow className="size-6 shrink-0 text-accent-brand" />
+        <span className="min-w-0 flex-1">
+          <span className="block font-semibold">{fullDict.flows.promoTitle}</span>
+          <span className="block text-sm text-muted-foreground">{fullDict.flows.promoDesc}</span>
+        </span>
+        <span className="hidden items-center gap-1.5 text-sm font-medium text-accent-brand sm:flex">
+          {fullDict.flows.promoOpen}
+          <ArrowRight className="size-4 rtl:rotate-180" />
+        </span>
+      </Link>
 
       <AutomationsTabs
         igStatus={igStatus}

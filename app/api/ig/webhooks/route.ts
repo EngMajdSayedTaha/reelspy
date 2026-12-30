@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { processCommentChange } from "@/lib/auto-reply/processor";
 import { processDirectMessage } from "@/lib/auto-reply/dm-processor";
 import { processPostback } from "@/lib/auto-reply/follow-gate";
+import { processFlowPostback } from "@/lib/flows/engine";
 import type {
   CommentWebhookValue,
   InstagramWebhookPayload,
@@ -136,7 +137,9 @@ export async function POST(request: Request) {
       }
       for (const postback of postbacks) {
         try {
-          const result = await processPostback(admin, postback.igAccountId, postback.event);
+          const result =
+            (await processFlowPostback(admin, postback.igAccountId, postback.event)) ??
+            (await processPostback(admin, postback.igAccountId, postback.event));
           console.log("[ig-webhook] postback processed", result);
         } catch (error) {
           console.error("Auto-reply: postback processing failed", error);

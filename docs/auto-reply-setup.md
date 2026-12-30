@@ -84,6 +84,18 @@ delivers no webhooks for your account.
 Dashboard → **Auto-Reply** → pick a reel, enter keywords (e.g. `link, guide`),
 the public reply templates, your DM message, and the link. Done.
 
+### 8. Flows (multi-step conversations)
+
+Dashboard → **Auto-Reply** → **Flows** builds a conversation out of steps:
+messages with buttons, a follow check, questions, files by DM or email, waits,
+conditions, tags. An active flow for a reel answers instead of that reel's simple
+automation. Files go out by email through `RESEND_API_KEY` / `EMAIL_FROM`.
+
+- Meta allows **one** DM per comment until the person taps or writes, then a
+  24-hour window. Later messages are held until they write again.
+- Waits longer than a few seconds are resumed by `pg_cron` inside the database
+  (job `run-flows`), which calls `/api/cron/run-flows` only when a run is due.
+
 ## Verifying it works
 
 1. Webhook handshake (after deploy):

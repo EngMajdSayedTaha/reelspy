@@ -17,7 +17,14 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { numEnv } from "@/lib/utils/env";
 
 // Tables pruned on the long (data-minimization) window, all keyed on created_at.
-const EVENT_TABLES = ["app_events", "ai_usage", "automation_events"] as const;
+// flow_runs takes its flow_run_events with it (cascade).
+const EVENT_TABLES = [
+  "app_events",
+  "ai_usage",
+  "automation_events",
+  "flow_runs",
+  "flow_inbound_events",
+] as const;
 
 export type PruneResult = {
   eventRetentionDays: number;

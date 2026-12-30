@@ -19,6 +19,7 @@ import { connectionsEn, connectionsAr } from "./connections";
 import { dashboardEn, dashboardAr } from "./dashboard";
 import { errorsEn, errorsAr } from "./errors";
 import { feedEn, feedAr } from "./feed";
+import { flowsEn, flowsAr } from "./flows";
 import { hooksEn, hooksAr } from "./hooks";
 import { legalEn, legalAr } from "./legal";
 import { myAccountEn, myAccountAr } from "./myAccount";
@@ -46,6 +47,7 @@ const en = {
   ...dashboardEn,
   ...errorsEn,
   ...feedEn,
+  ...flowsEn,
   ...hooksEn,
   ...legalEn,
   ...myAccountEn,
@@ -76,6 +78,7 @@ const ar: Dict = {
   ...dashboardAr,
   ...errorsAr,
   ...feedAr,
+  ...flowsAr,
   ...hooksAr,
   ...legalAr,
   ...myAccountAr,

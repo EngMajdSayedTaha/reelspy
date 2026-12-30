@@ -52,6 +52,8 @@ describe("pruneEventLogs", () => {
       app_events: { count: 3 },
       ai_usage: { count: 1 },
       automation_events: { count: 2 },
+      flow_runs: { count: 4 },
+      flow_inbound_events: { count: 6 },
       jobs: { count: 5 },
       admin_alerts: { count: 7 },
     });
@@ -61,6 +63,8 @@ describe("pruneEventLogs", () => {
       app_events: 3,
       ai_usage: 1,
       automation_events: 2,
+      flow_runs: 4,
+      flow_inbound_events: 6,
       jobs: 5,
       admin_alerts: 7,
     });
@@ -69,6 +73,8 @@ describe("pruneEventLogs", () => {
       "app_events",
       "ai_usage",
       "automation_events",
+      "flow_runs",
+      "flow_inbound_events",
       "jobs",
       "admin_alerts",
     ]);
