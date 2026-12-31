@@ -35,7 +35,7 @@ function formatWait(seconds: number): string {
  * a redirect instead of a pointless re-prompt. And if no passphrase has ever
  * been set, there is nothing to type: the admin belongs on /admin/setup.
  */
-export function UnlockForm({ next }: { next: string }) {
+export function UnlockForm({ next, email }: { next: string; email: string | null }) {
   const router = useRouter();
   const [passphrase, setPassphrase] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -156,7 +156,9 @@ export function UnlockForm({ next }: { next: string }) {
         <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" />
         <span>
           Forgot it? It cannot be recovered or emailed — mint a new enrollment code with{" "}
-          <code className="rounded bg-secondary px-1 py-0.5">npm run admin:passphrase -- invite</code>{" "}
+          <code className="rounded bg-secondary px-1 py-0.5 break-words">
+            npm run admin:passphrase -- invite --email {email ?? "you@example.com"}
+          </code>{" "}
           from a machine that has the service-role key, then set a new one at /admin/setup.
         </span>
       </p>

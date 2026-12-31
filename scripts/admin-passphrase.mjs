@@ -324,6 +324,9 @@ async function main() {
 
   const supabase = createClient(url, serviceKey, {
     auth: { persistSession: false, autoRefreshToken: false },
+    // createClient always builds a realtime client, which throws on Node < 22
+    // (no global WebSocket). Nothing here subscribes, so any class will do.
+    realtime: { transport: globalThis.WebSocket ?? class {} },
   });
 
   const userId = await resolveAdmin(supabase, arg("email"), arg("user-id"));

@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { requireAdminIdentityPage } from "@/lib/admin/auth";
-import { enrollmentState, readCredential } from "@/lib/admin/credentials";
+import { enrollmentState, hasPendingTicket, readCredential } from "@/lib/admin/credentials";
 import { SetupForm } from "@/components/admin/security/SetupForm";
 
 export const metadata = { title: "Set up admin access · Admin" };
@@ -12,22 +12,28 @@ export const metadata = { title: "Set up admin access · Admin" };
 export default async function AdminSetupPage() {
   const { user, admin } = await requireAdminIdentityPage();
   const credential = await readCredential(admin, user.id).catch(() => null);
-  const state = enrollmentState(credential);
+  const enrolled = enrollmentState(credential) === "enrolled";
+  const invited = hasPendingTicket(credential);
 
-  // Already enrolled: the way to a NEW passphrase is /admin/security (which
-  // asks for the current one), not this screen.
-  if (state === "enrolled") redirect("/admin/unlock");
+  // Already enrolled and no code waiting: the way to a NEW passphrase is
+  // /admin/security (which asks for the current one), not this screen. With a
+  // code waiting, this is the forgotten-passphrase path — let them redeem it.
+  if (enrolled && !invited) redirect("/admin/unlock");
 
   return (
     <div className="flex flex-col gap-5">
       <div>
-        <h1 className="text-xl font-semibold text-foreground">Set your admin passphrase</h1>
+        <h1 className="text-xl font-semibold text-foreground">
+          {enrolled ? "Choose a new admin passphrase" : "Set your admin passphrase"}
+        </h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          One more secret, separate from your account password, that the control panel asks for
-          before it opens. Signed in as {user.email}.
+          {enrolled
+            ? "It replaces the one you have now, and locks the panel on every other device."
+            : "One more secret, separate from your account password, that the control panel asks for before it opens."}{" "}
+          Signed in as {user.email}.
         </p>
       </div>
-      <SetupForm email={user.email ?? null} invited={state === "invited"} />
+      <SetupForm email={user.email ?? null} invited={invited} />
     </div>
   );
 }
