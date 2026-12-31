@@ -65,13 +65,24 @@ export async function readCredential(
 
 export type EnrollmentState = "enrolled" | "invited" | "none";
 
-/** What the setup/unlock pages need to know before showing a form. */
+/**
+ * An unexpired enrollment code is waiting to be redeemed. Independent of
+ * whether a passphrase exists: someone who forgot theirs has both.
+ */
+export function hasPendingTicket(row: AdminCredentialRow | null, now = new Date()): boolean {
+  return Boolean(
+    row?.enrollment_hash && row.enrollment_expires_at && new Date(row.enrollment_expires_at) > now
+  );
+}
+
+/**
+ * What the setup/unlock pages need to know before showing a form. "enrolled"
+ * wins over a pending code, so the current passphrase keeps unlocking the panel
+ * until the code is actually redeemed.
+ */
 export function enrollmentState(row: AdminCredentialRow | null, now = new Date()): EnrollmentState {
   if (row?.passphrase_hash) return "enrolled";
-  if (row?.enrollment_hash && row.enrollment_expires_at && new Date(row.enrollment_expires_at) > now) {
-    return "invited";
-  }
-  return "none";
+  return hasPendingTicket(row, now) ? "invited" : "none";
 }
 
 export function lockRemainingSeconds(row: AdminCredentialRow | null, now = new Date()): number {

@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   checkEnrollmentTicket,
   enrollmentState,
+  hasPendingTicket,
   lockRemainingSeconds,
   verifyAdminPassphrase,
 } from "@/lib/admin/credentials";
@@ -148,6 +149,31 @@ describe("enrollmentState", () => {
       enrollmentState(credential({ enrollment_hash: "x", enrollment_expires_at: past }) as never)
     ).toBe("none");
     expect(enrollmentState(credential({ passphrase_hash: "scrypt$..." }) as never)).toBe("enrolled");
+  });
+});
+
+describe("hasPendingTicket", () => {
+  const future = new Date(Date.now() + 600_000).toISOString();
+  const past = new Date(Date.now() - 600_000).toISOString();
+
+  it("sees a live code even when a passphrase is already set", () => {
+    // The forgotten-passphrase case: /admin/setup must open for this row, while
+    // the old passphrase keeps working until the code is redeemed.
+    const forgotten = credential({
+      passphrase_hash: "scrypt$...",
+      enrollment_hash: "x",
+      enrollment_expires_at: future,
+    }) as never;
+    expect(hasPendingTicket(forgotten)).toBe(true);
+    expect(enrollmentState(forgotten)).toBe("enrolled");
+  });
+
+  it("ignores a missing or expired code", () => {
+    expect(hasPendingTicket(null)).toBe(false);
+    expect(hasPendingTicket(credential({ passphrase_hash: "scrypt$..." }) as never)).toBe(false);
+    expect(
+      hasPendingTicket(credential({ enrollment_hash: "x", enrollment_expires_at: past }) as never)
+    ).toBe(false);
   });
 });
 

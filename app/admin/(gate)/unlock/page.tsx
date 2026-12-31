@@ -35,7 +35,7 @@ export default async function AdminUnlockPage({
           passphrase to open the panel on this device.
         </p>
       </div>
-      <UnlockForm next={next} />
+      <UnlockForm next={next} email={user.email ?? null} />
     </div>
   );
 }
